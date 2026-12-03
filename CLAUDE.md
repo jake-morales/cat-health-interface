@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop logs; feedings and weight are planned). Monorepo with three independent projects, each with its own package manager and no shared code:
+
+- `backend/` — Python 3.12 FastAPI + SQLAlchemy on PostgreSQL, managed with `uv`. Deployed to AWS EC2 via CodeDeploy; DB on RDS.
+- `frontend-web/` — React 19 + React Router v7 (SPA mode, `ssr: false`) + Tailwind v4, managed with `bun`.
+- `frontend-mobile/` — Expo 54 / React Native with expo-router, managed with `npm`.
+
+There is no test suite in any project.
+
+## Commands
+
+Backend (run from `backend/`):
+```bash
+uv sync
+ENV=local uv run fastapi dev main.py      # http://127.0.0.1:8000, docs at /docs
+```
+Requires a reachable Postgres (defaults: `postgres:postgres@localhost:5432/postgres`; override with `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `SECRET_KEY`).
+
+Web (run from `frontend-web/`):
+```bash
+bun install
+bun run dev         # http://localhost:5173
+bun run typecheck   # react-router typegen && tsc
+bun run build
+```
+
+Mobile (run from `frontend-mobile/`):
+```bash
+npm install
+npx expo start
+npm run lint        # expo lint
+npx tsc --noEmit
+```
+
+## Backend architecture
+
+- `main.py` just re-exports `app.app:app` (gunicorn/fastapi entrypoint is `main:app`).
+- **Config is loaded at import time** in `app/config.py`. Unless `ENV=local` or `USE_LOCAL_CONFIG=true`, importing anything that touches `app.config` (i.e. the whole app) calls AWS SSM Parameter Store (`/cat-health-interface/backend/development/*`) and needs an AWS region (env var or EC2 IMDS). Forgetting `ENV=local` locally causes a startup failure. Never set `ENV=local` on hosted machines.
+- **No migrations**: tables are created with `Base.metadata.create_all` in `app/app.py`. New models must be imported there to register them; schema changes to existing tables are not applied automatically.
+- Auth (`routers/auth.py`): bcrypt passwords, HS256 JWT (30 min) with `sub` = user UUID. `/register` and `/token` (OAuth2 form) both return `{access_token, token_type, user_id}`. `get_current_user` returns the user's `uuid.UUID` and is the dependency for every protected route.
+- Ownership model: `cats` and `poops` rows carry `owner_id` (no FK to users); every query filters by `owner_id == current_user`. Poops FK to cats with `ON DELETE CASCADE`. Follow this pattern for new resources.
+- Routers define Pydantic `XCreate` / `XUpdate` (all optional, applied with `model_dump(exclude_unset=True)`) / `XRead` (`from_attributes`) schemas inline. Collection routes use trailing slashes (`/cats/`, `/poops/`).
+- `/health` is unauthenticated and used by the deploy `ValidateService` hook.
+- CORS only allows `http://localhost:5173` (the web dev server).
+
+## Frontends
+
+Both frontends implement the same features independently (duplicated logic, not shared):
+- `lib/auth.ts` — token + user_id storage (web: `localStorage`; mobile: `AsyncStorage` with an in-memory cache, so `loadAuthFromStorage()` must run before `getToken()`), plus `API_BASE`.
+- `lib/cat-context.tsx` — `CatProvider`/`useCats()` fetches the user's cats and tracks the selected cat (persisted via `lib/selected-cat.ts`); on 401 it clears auth and redirects to login.
+- Pages call `fetch(`${API_BASE}/...`)` directly with a `Bearer` header.
+
+`API_BASE` is hard-coded: web points at `http://localhost:8000`, mobile at the production host `https://mychi.online`. Change it in `lib/auth.ts` when pointing at a different backend.
+
+Web routes are declared in `frontend-web/app/routes.ts`; authenticated pages sit under the `routes/app-layout.tsx` layout (`/dashboard/*`), which guards on `isLoggedIn()` and wraps them in `CatProvider`. Mobile uses expo-router file routes with authenticated screens in `app/(app)/`. Web imports use the `~/` alias for `app/`.
+
+## Deployment
+
+`appspec.yml` (repo root) drives AWS CodeDeploy for the backend only: it copies `backend/` to `/home/ec2-user/cat-health-interface/backend` and runs `backend/scripts/*.sh` (stop → ensure uv → fix perms → `uv sync --frozen` → start gunicorn daemon with `2×nproc+1` uvicorn workers on :8000 → poll `/health`). Keep `uv.lock` in sync since install uses `--frozen`.
