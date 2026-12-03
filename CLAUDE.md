@@ -6,11 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop logs; feedings and weight are planned). Monorepo with three independent projects, each with its own package manager and no shared code:
 
-- `backend/` — Python 3.12 FastAPI + SQLAlchemy on PostgreSQL, managed with `uv`. Deployed to AWS EC2 via CodeDeploy; DB on RDS.
+- `backend/` — Python 3.12 FastAPI + SQLAlchemy on PostgreSQL, managed with `uv`. Self-hosted on a single home server alongside Postgres.
 - `frontend-web/` — React 19 + React Router v7 (SPA mode, `ssr: false`) + Tailwind v4, managed with `bun`.
 - `frontend-mobile/` — Expo 54 / React Native with expo-router, managed with `npm`.
 
 There is no test suite in any project.
+
+## Hosting
+
+The app runs on a single self-hosted home server; AWS is not used. Don't add AWS dependencies (S3, SSM, RDS, etc.). Store all photos/uploaded images on the server's local filesystem, not in an object store; keep the upload directory outside the code checkout and make its path configurable.
 
 ## Commands
 
@@ -40,7 +44,7 @@ npx tsc --noEmit
 ## Backend architecture
 
 - `main.py` just re-exports `app.app:app` (gunicorn/fastapi entrypoint is `main:app`).
-- **Config is loaded at import time** in `app/config.py`. Unless `ENV=local` or `USE_LOCAL_CONFIG=true`, importing anything that touches `app.config` (i.e. the whole app) calls AWS SSM Parameter Store (`/cat-health-interface/backend/development/*`) and needs an AWS region (env var or EC2 IMDS). Forgetting `ENV=local` locally causes a startup failure. Never set `ENV=local` on hosted machines.
+- Config (`app/config.py`) is read from environment variables at import time. `DB_*` default to a local Postgres; `SECRET_KEY` is required unless `ENV=local`, so forgetting both makes the app fail on import.
 - **No migrations**: tables are created with `Base.metadata.create_all` in `app/app.py`. New models must be imported there to register them; schema changes to existing tables are not applied automatically.
 - Auth (`routers/auth.py`): bcrypt passwords, HS256 JWT (30 min) with `sub` = user UUID. `/register` and `/token` (OAuth2 form) both return `{access_token, token_type, user_id}`. `get_current_user` returns the user's `uuid.UUID` and is the dependency for every protected route.
 - Ownership model: `cats` and `poops` rows carry `owner_id` (no FK to users); every query filters by `owner_id == current_user`. Poops FK to cats with `ON DELETE CASCADE`. Follow this pattern for new resources.
@@ -61,4 +65,4 @@ Web routes are declared in `frontend-web/app/routes.ts`; authenticated pages sit
 
 ## Deployment
 
-`appspec.yml` (repo root) drives AWS CodeDeploy for the backend only: it copies `backend/` to `/home/ec2-user/cat-health-interface/backend` and runs `backend/scripts/*.sh` (stop → ensure uv → fix perms → `uv sync --frozen` → start gunicorn daemon with `2×nproc+1` uvicorn workers on :8000 → poll `/health`). Keep `uv.lock` in sync since install uses `--frozen`.
+`docker-compose.yml` (repo root) runs `db` (Postgres 17, data in the `postgres_data` volume, not published) and `backend` (built from `backend/Dockerfile`, gunicorn with `WEB_CONCURRENCY` uvicorn workers on :8000). Secrets come from a root `.env` (template: `.env.example`); compose refuses to start without `DB_PASSWORD` and `SECRET_KEY`. The image installs with `uv sync --frozen`, so keep `uv.lock` in sync with `pyproject.toml`.

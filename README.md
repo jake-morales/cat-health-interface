@@ -27,7 +27,7 @@ flowchart LR
     linkStyle 0,1,2 stroke:#475569,stroke-width:2px;
 ```
 
-The backend is deployed on AWS, and PostgreSQL is hosted on AWS RDS.
+The backend and PostgreSQL run on a single self-hosted server.
 
 ## Development
 

@@ -10,13 +10,13 @@
    uv sync
    ```
 
-3. **Configuration** — Export variables in your shell so the process sees them (see [Configuration](#configuration)). For a typical local run with Parameter Store disabled, set at least `ENV=local`:
+3. **Configuration** — Export variables in your shell so the process sees them (see [Configuration](#configuration)). For local development, set `ENV=local` so a development JWT key is used:
 
    ```bash
    export ENV=local
    ```
 
-   Optionally override database or JWT settings (otherwise built-in defaults apply):
+   Optionally override database settings (otherwise built-in defaults apply):
 
    ```bash
    export DB_USER=postgres
@@ -24,7 +24,6 @@
    export DB_HOST=localhost
    export DB_PORT=5432
    export DB_NAME=postgres
-   export SECRET_KEY=dev-secret-change-in-production
    ```
 
 4. **Start the API** — After exporting variables in the **same shell session**, run the server. With the virtual environment activated:
@@ -64,20 +63,24 @@ uv run <command>
 
 Configuration is read from the process **environment** only (no `.env` file).
 
-- **Hosted (default)** — If `ENV` is not `local` and `USE_LOCAL_CONFIG` is not set to a truthy value (`true`, `1`, `yes`), the app loads **database** and **JWT secret** from **AWS Systems Manager Parameter Store** (paths such as `/cat-health-interface/backend/development/db-user`, `…/secret-key`, etc.). The runtime needs AWS credentials (for example an EC2 instance profile), permission to read those parameters (and decrypt SecureStrings / KMS if applicable), and a resolved **AWS region** (for example `AWS_REGION` or `AWS_DEFAULT_REGION`).
+| Variable | Default |
+| --- | --- |
+| `DB_USER` | `postgres` |
+| `DB_PASSWORD` | `postgres` |
+| `DB_HOST` | `localhost` |
+| `DB_PORT` | `5432` |
+| `DB_NAME` | `postgres` |
+| `SECRET_KEY` | required, unless `ENV=local` (then a fixed development key is used) |
 
-- **Local development** — **`export ENV=local`** or **`export USE_LOCAL_CONFIG=true`**. The app then uses built-in non-sensitive defaults (Postgres on `localhost`, etc.); any `DB_*` or `SECRET_KEY` you export overrides those defaults.
-
-Do **not** set `ENV=local` on production or staging hosts that should use Parameter Store.
+Do **not** set `ENV=local` on the server; set a real `SECRET_KEY` there instead.
 
 ## Run in production
 
-Start with gunicorn and uvicorn workers (already listed in project dependencies):
+The server runs the backend and Postgres with Docker Compose (`docker-compose.yml` in the repo root). From the repo root:
 
 ```bash
-uv run gunicorn main:app -k uvicorn.workers.UvicornWorker \
-  --workers 4 \
-  --bind 0.0.0.0:8000
+cp .env.example .env   # then set DB_PASSWORD and SECRET_KEY
+docker compose up -d --build
 ```
 
-Worker count rule of thumb: `2 × CPU cores + 1`. Ensure AWS access and region are configured so Parameter Store can be read when not using local config.
+The API is published on port 8000 (`BACKEND_PORT` in `.env` changes it). Postgres is only reachable from the backend container, and its data lives in the `postgres_data` volume. To deploy new code, pull and re-run `docker compose up -d --build`.
