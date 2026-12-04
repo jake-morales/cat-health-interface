@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop logs; feedings and weight are planned). Monorepo with three independent projects, each with its own package manager and no shared code:
+Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop logs; feedings and weight are planned). Monorepo with four independent projects, each with its own package manager and no shared code:
 
 - `backend/` — Python 3.12 FastAPI + SQLAlchemy on PostgreSQL, managed with `uv`. Self-hosted on a single home server alongside Postgres.
 - `frontend-web/` — React 19 + React Router v7 (SPA mode, `ssr: false`) + Tailwind v4, managed with `bun`.
 - `frontend-mobile/` — Expo 54 / React Native with expo-router, managed with `npm`.
+- `frontend-ios/` — native SwiftUI port of the mobile app (iOS 17+, `@Observable`, no dependencies), opened with `CHI.xcodeproj`.
 
 There is no test suite in any project.
 
@@ -32,6 +33,8 @@ bun run dev         # http://localhost:5173
 bun run typecheck   # react-router typegen && tsc
 bun run build
 ```
+
+iOS (needs a Mac with Xcode 16+): open `frontend-ios/CHI.xcodeproj`, set a signing team on the CHI target, run on a device or simulator. The project uses folder-synced groups, so files added under `frontend-ios/CHI/` are compiled without editing `project.pbxproj`. Step-by-step device setup is in `frontend-ios/README.md`.
 
 Mobile (run from `frontend-mobile/`):
 ```bash
@@ -63,6 +66,8 @@ Both frontends implement the same features independently (duplicated logic, not 
 - Pages call `fetch(`${API_BASE}/...`)` directly with a `Bearer` header.
 
 `API_BASE` is hard-coded: web points at `http://localhost:8000`, mobile at the production host `https://mychi.online`. Change it in `lib/auth.ts` when pointing at a different backend.
+
+The iOS app mirrors the mobile app's features natively: `Core/APIClient.swift` (`APIClient.baseURL`, also `https://mychi.online`; a 401 signs the user out), `Core/AuthSession.swift` (token in the Keychain), and `Core/CatStore.swift` (cats + selected cat, the equivalent of `cat-context`). Screens are in `Screens/`, and shared styling (the same Tailwind indigo/gray palette) is in `UI/`.
 
 Web routes are declared in `frontend-web/app/routes.ts`; authenticated pages sit under the `routes/app-layout.tsx` layout (`/dashboard/*`), which guards on `isLoggedIn()` and wraps them in `CatProvider`. Mobile uses expo-router file routes with authenticated screens in `app/(app)/`. Web imports use the `~/` alias for `app/`.
 
