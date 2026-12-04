@@ -1,10 +1,137 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { CatAvatar } from "~/components/cat-avatar";
+import { CroppedImage } from "~/components/cropped-image";
+import { PhotoAdjuster } from "~/components/photo-adjuster";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
 import { useCats, type Cat } from "~/lib/cat-context";
+import {
+  IMAGE_INPUT_ACCEPT,
+  type PhotoCrop,
+  deleteCatPhoto,
+  errorDetail,
+  uploadCatPhoto,
+  validateImageFile,
+} from "~/lib/photos";
 
 export function meta() {
   return [{ title: "Settings – Cat Health" }];
+}
+
+class UnauthorizedError extends Error {}
+
+/** Pending profile photo change, applied when the form is saved. */
+interface PhotoChange {
+  file: File | null;
+  remove: boolean;
+  /** Framing chosen in the adjuster, and an object URL to preview the picked file with it. */
+  crop: PhotoCrop | null;
+  displayUrl: string | null;
+}
+
+const NO_PHOTO_CHANGE: PhotoChange = { file: null, remove: false, crop: null, displayUrl: null };
+
+/** Revokes a pending preview URL once it's been replaced. */
+function useRevokeReplacedUrl(url: string | null) {
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    if (previous.current && previous.current !== url) URL.revokeObjectURL(previous.current);
+    previous.current = url;
+  }, [url]);
+}
+
+function ProfilePhotoInput({
+  cat,
+  name,
+  change,
+  onChange,
+}: {
+  cat: Cat | null;
+  name: string;
+  change: PhotoChange;
+  onChange: (change: PhotoChange) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [adjusting, setAdjusting] = useState<File | null>(null);
+  const hasExisting = !!cat?.photo_id && !change.remove;
+  const hasPhoto = !!change.file || hasExisting;
+  useRevokeReplacedUrl(change.displayUrl);
+
+  function handlePick(file: File | undefined) {
+    if (input.current) input.current.value = "";
+    if (!file) return;
+    const problem = validateImageFile(file);
+    setError(problem);
+    if (!problem) setAdjusting(file);
+  }
+
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-600 mb-1">Profile photo</label>
+      <div className="flex items-center gap-4">
+        {change.file && change.displayUrl ? (
+          <div className="relative w-16 h-16 rounded-full overflow-hidden bg-gray-100 shrink-0">
+            <CroppedImage src={change.displayUrl} crop={change.crop} />
+          </div>
+        ) : (
+          <CatAvatar
+            cat={hasExisting ? cat : { id: "", name: name || "?", breed: null, age: null, birthday: null, photo_id: null, photo_crop: null }}
+            className="w-16 h-16 bg-indigo-100 text-indigo-700 text-2xl"
+          />
+        )}
+        <div className="flex gap-3 text-sm">
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            className="text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
+          >
+            {hasPhoto ? "Change photo" : "Upload photo"}
+          </button>
+          {hasPhoto && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                onChange({ ...NO_PHOTO_CHANGE, remove: !!cat?.photo_id });
+              }}
+              className="text-gray-500 hover:text-red-600 transition-colors"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept={IMAGE_INPUT_ACCEPT}
+          className="hidden"
+          onChange={(e) => handlePick(e.target.files?.[0])}
+        />
+      </div>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {adjusting && (
+        <PhotoAdjuster
+          file={adjusting}
+          onCancel={() => setAdjusting(null)}
+          onConfirm={(crop, displayUrl) => {
+            onChange({ file: adjusting, remove: false, crop, displayUrl });
+            setAdjusting(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Uploads or removes the cat's profile photo. Throws with a user-facing message on failure. */
+async function applyPhotoChange(catId: string, change: PhotoChange): Promise<void> {
+  let res: Response | null = null;
+  if (change.file) res = await uploadCatPhoto(catId, change.file, change.crop);
+  else if (change.remove) res = await deleteCatPhoto(catId);
+  if (!res) return;
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) throw new Error(await errorDetail(res, "Failed to save the photo"));
 }
 
 interface EditState {
@@ -28,6 +155,7 @@ function CatRow({
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [photoChange, setPhotoChange] = useState<PhotoChange>(NO_PHOTO_CHANGE);
   const [edit, setEdit] = useState<EditState>({
     name: "",
     breed: "",
@@ -46,6 +174,7 @@ function CatRow({
       error: null,
       saving: false,
     });
+    setPhotoChange(NO_PHOTO_CHANGE);
     setEditing(true);
   }
 
@@ -79,10 +208,19 @@ function CatRow({
         return;
       }
 
+      await applyPhotoChange(cat.id, photoChange);
       setEditing(false);
       onSaved();
-    } catch {
-      setEdit((s) => ({ ...s, error: "Could not connect to the server", saving: false }));
+    } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        clearAuth();
+        navigate("/login");
+        return;
+      }
+      const message = err instanceof Error && !(err instanceof TypeError) ? err.message : "Could not connect to the server";
+      setEdit((s) => ({ ...s, error: message, saving: false }));
+      // Details may have saved even if the photo didn't; show the latest.
+      onSaved();
     }
   }
 
@@ -112,6 +250,7 @@ function CatRow({
     return (
       <li className="bg-white border border-indigo-200 rounded-xl p-4">
         <form onSubmit={handleSave} className="space-y-3">
+          <ProfilePhotoInput cat={cat} name={edit.name} change={photoChange} onChange={setPhotoChange} />
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
               Name <span className="text-red-500">*</span>
@@ -178,9 +317,7 @@ function CatRow({
 
   return (
     <li className="bg-white border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-3">
-      <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm shrink-0">
-        {cat.name.charAt(0).toUpperCase()}
-      </div>
+      <CatAvatar cat={cat} className="w-10 h-10 bg-indigo-100 text-indigo-700 text-sm" />
       <div className="flex-1 min-w-0">
         <p className="font-medium text-gray-900 text-sm">{cat.name}</p>
         <p className="text-xs text-gray-400 truncate">
@@ -219,6 +356,7 @@ export default function DashboardSettings() {
   const [breed, setBreed] = useState("");
   const [age, setAge] = useState("");
   const [birthday, setBirthday] = useState("");
+  const [newPhoto, setNewPhoto] = useState<PhotoChange>(NO_PHOTO_CHANGE);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -252,13 +390,30 @@ export default function DashboardSettings() {
         return;
       }
 
+      const created: Cat = await res.json();
       setName("");
       setBreed("");
       setAge("");
       setBirthday("");
+      try {
+        await applyPhotoChange(created.id, newPhoto);
+      } catch (err) {
+        if (err instanceof UnauthorizedError) throw err;
+        const reason = err instanceof Error && !(err instanceof TypeError) ? err.message : "could not connect to the server";
+        setFormError(`${created.name} was added, but the photo wasn't saved: ${reason}. You can add it with Edit.`);
+        setNewPhoto(NO_PHOTO_CHANGE);
+        await refreshCats();
+        return;
+      }
+      setNewPhoto(NO_PHOTO_CHANGE);
       setShowForm(false);
       await refreshCats();
-    } catch {
+    } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        clearAuth();
+        navigate("/login");
+        return;
+      }
       setFormError("Could not connect to the server");
     } finally {
       setSubmitting(false);
@@ -287,6 +442,7 @@ export default function DashboardSettings() {
           <div className="bg-white border border-gray-200 rounded-2xl p-6">
             <h3 className="text-base font-semibold text-gray-900 mb-4">Add a cat</h3>
             <form onSubmit={handleAddCat} className="space-y-4">
+              <ProfilePhotoInput cat={null} name={name} change={newPhoto} onChange={setNewPhoto} />
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Name <span className="text-red-500">*</span>

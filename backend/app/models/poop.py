@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy import Column, Integer, DateTime, ForeignKey
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import relationship
 
 from app.db.database import Base
 
@@ -14,3 +15,16 @@ class Poop(Base):
     owner_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     timestamp = Column(DateTime(timezone=True), nullable=False)
     hardness = Column(Integer, nullable=False)
+
+    # Reference photos (0 to MAX_POOP_PHOTOS), oldest first. Changed through /poops/{id}/photos.
+    photos = relationship(
+        "Photo",
+        primaryjoin="Poop.id == Photo.poop_id",
+        order_by="Photo.created_at",
+        viewonly=True,
+        lazy="selectin",
+    )
+
+    @property
+    def photo_ids(self) -> list[uuid.UUID]:
+        return [photo.id for photo in self.photos]

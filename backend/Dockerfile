@@ -15,11 +15,16 @@ RUN uv sync --frozen --no-install-project
 COPY . .
 RUN uv sync --frozen
 
-RUN useradd --system --create-home app
+RUN useradd --system --create-home app \
+    && mkdir -p /data/uploads \
+    && chown app /data/uploads
 USER app
 
 ENV PATH="/app/.venv/bin:$PATH" \
-    WEB_CONCURRENCY=3
+    WEB_CONCURRENCY=3 \
+    UPLOAD_DIR=/data/uploads
+
+VOLUME /data/uploads
 
 EXPOSE 8000
 

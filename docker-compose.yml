@@ -28,8 +28,11 @@ services:
       DB_NAME: ${DB_NAME:-postgres}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+    volumes:
+      - uploads:/data/uploads
     ports:
       - "${BACKEND_PORT:-8000}:8000"
 
 volumes:
   postgres_data:
+  uploads:

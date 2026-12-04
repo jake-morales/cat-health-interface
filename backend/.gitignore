@@ -5,3 +5,6 @@ __pycache__
 
 # Environment Variables
 .env
+
+# Uploaded photos (local dev)
+uploads/

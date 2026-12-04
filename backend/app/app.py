@@ -1,11 +1,27 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.db.database import Base, engine
-from app.models import cat, user, poop  # noqa: F401 — registers models with Base metadata
-from app.routers import auth, cats, poops, root
+from app.models import cat, user, poop, photo  # noqa: F401 — registers models with Base metadata
+from app.routers import auth, cats, photos, poops, root
 
-Base.metadata.create_all(bind=engine)
+# Each gunicorn worker imports this module, so creation is serialised with a Postgres advisory
+# lock; otherwise workers starting together on an empty database race and crash.
+_CREATE_TABLES_LOCK_ID = 7_412_309
+_ADDED_COLUMNS = [
+    "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_x DOUBLE PRECISION",
+    "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_y DOUBLE PRECISION",
+    "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_width DOUBLE PRECISION",
+    "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_height DOUBLE PRECISION",
+]
+with engine.begin() as conn:
+    conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _CREATE_TABLES_LOCK_ID})
+    Base.metadata.create_all(bind=conn)
+    # There's no migration tool yet, so columns added after a table was first created are
+    # added here. Each statement must be safe to run on every start.
+    for statement in _ADDED_COLUMNS:
+        conn.execute(text(statement))
 
 app = FastAPI()
 
@@ -20,4 +36,5 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(cats.router)
 app.include_router(poops.router)
+app.include_router(photos.router)
 app.include_router(root.router)

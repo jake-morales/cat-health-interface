@@ -5,6 +5,7 @@ where a fixed development key is used.
 """
 
 import os
+from pathlib import Path
 
 _DEV_SECRET_KEY = "dev-secret-change-in-production"
 
@@ -26,3 +27,8 @@ DB_NAME: str = os.environ.get("DB_NAME", "postgres")
 SECRET_KEY: str = _secret_key()
 
 DATABASE_URL: str = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+
+# Where uploaded photos are stored on disk. Keep it outside the code checkout on the server.
+UPLOAD_DIR: Path = Path(
+    os.environ.get("UPLOAD_DIR", Path(__file__).resolve().parent.parent / "uploads")
+).resolve()

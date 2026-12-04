@@ -11,4 +11,6 @@ dependencies = [
     "pyjwt>=2.11.0",
     "psycopg2-binary>=2.9",
     "sqlalchemy>=2.0.48",
+    "pillow>=13.0.0",
+    "pillow-heif>=1.9.0",
 ]

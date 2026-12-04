@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
+import { CatAvatar } from "~/components/cat-avatar";
 import { useCats, type Cat } from "~/lib/cat-context";
 import { useNavigate } from "react-router";
 
@@ -174,7 +175,7 @@ export default function DashboardCats() {
               key={cat.id}
               className="bg-white border border-gray-200 rounded-2xl px-5 py-4 flex items-center gap-4"
             >
-              <div className="text-3xl">🐱</div>
+              <CatAvatar cat={cat} className="w-10 h-10 bg-indigo-100 text-indigo-700 text-base" />
               <div className="flex-1">
                 <p className="font-semibold text-gray-900">{cat.name}</p>
                 <p className="text-sm text-gray-500">

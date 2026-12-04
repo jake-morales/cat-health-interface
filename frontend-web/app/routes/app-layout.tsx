@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { clearAuth, isLoggedIn } from "~/lib/auth";
+import { CatAvatar } from "~/components/cat-avatar";
 import { CatProvider, useCats } from "~/lib/cat-context";
 import { clearSelectedCatId } from "~/lib/selected-cat";
 
@@ -88,9 +89,7 @@ function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
           }`}
           title={!open ? (selectedCat?.name ?? "No cat selected") : undefined}
         >
-          <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-base shrink-0">
-            {selectedCat ? selectedCat.name.charAt(0).toUpperCase() : "?"}
-          </div>
+          <CatAvatar cat={selectedCat} className="w-9 h-9 bg-indigo-600 text-white text-base" />
           {open && (
             <>
               <span className="text-sm text-gray-700 truncate flex-1">
@@ -119,9 +118,7 @@ function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
                       : "text-gray-700 hover:bg-gray-50"
                   }`}
                 >
-                  <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0">
-                    {cat.name.charAt(0).toUpperCase()}
-                  </div>
+                  <CatAvatar cat={cat} className="w-7 h-7 bg-indigo-100 text-indigo-700 text-xs" />
                   <span className="truncate">{cat.name}</span>
                   {selectedCat?.id === cat.id && <span className="ml-auto">✓</span>}
                 </button>
