@@ -1,0 +1,267 @@
+import Foundation
+import Observation
+import UIKit
+
+enum APIError: LocalizedError {
+    case badServerURL
+    case unauthorized
+    case network
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .badServerURL: "The server address isn't a valid http(s) URL"
+        case .unauthorized: "Your session has expired. Please log in again."
+        case .network: "Could not connect to the server"
+        case .server(let detail): detail
+        }
+    }
+}
+
+/// Calls the CHI backend. A 401 on an authenticated request signs the session out, which sends
+/// the app back to the login screen.
+@MainActor
+@Observable
+final class APIClient {
+    nonisolated static let maxPoopPhotos = 5
+    nonisolated static let maxPhotoBytes = 15 * 1024 * 1024
+
+    @ObservationIgnored private let session: Session
+
+    init(session: Session) {
+        self.session = session
+    }
+
+    // MARK: Auth
+
+    func login(username: String, password: String) async throws -> AuthResponse {
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "username", value: username),
+            URLQueryItem(name: "password", value: password),
+        ]
+        // URLComponents leaves "+" alone, which a form decoder would read as a space.
+        let body = (form.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        return try await send(
+            "token", method: "POST", body: Data(body.utf8),
+            contentType: "application/x-www-form-urlencoded", authenticated: false,
+            fallback: "Invalid username or password"
+        )
+    }
+
+    func register(username: String, password: String) async throws -> AuthResponse {
+        let body = try JSONEncoder().encode(["username": username, "password": password])
+        return try await send(
+            "register", method: "POST", body: body, contentType: "application/json",
+            authenticated: false, fallback: "Could not create account"
+        )
+    }
+
+    // MARK: Cats
+
+    func cats() async throws -> [Cat] {
+        try await send("cats/", fallback: "Could not load cats")
+    }
+
+    func createCat(_ input: CatInput) async throws -> Cat {
+        try await send("cats/", method: "POST", json: input, fallback: "Failed to add cat")
+    }
+
+    func updateCat(id: String, _ input: CatInput) async throws -> Cat {
+        try await send("cats/\(id)", method: "PATCH", json: input, fallback: "Failed to save")
+    }
+
+    func deleteCat(id: String) async throws {
+        try await sendNoContent("cats/\(id)", method: "DELETE", fallback: "Failed to delete cat")
+    }
+
+    /// Sets or replaces the profile photo. The avatar shows the centre of the photo (no crop).
+    func setCatPhoto(catId: String, image: Data) async throws -> Cat {
+        var form = MultipartForm()
+        form.addFile(name: "file", data: image)
+        return try await send(
+            "cats/\(catId)/photo", method: "PUT", body: form.finish(),
+            contentType: form.contentType, fallback: "Failed to upload photo"
+        )
+    }
+
+    func deleteCatPhoto(catId: String) async throws {
+        try await sendNoContent("cats/\(catId)/photo", method: "DELETE", fallback: "Failed to remove photo")
+    }
+
+    // MARK: Poops
+
+    func poops(catId: String) async throws -> [Poop] {
+        try await send("poops/?cat_id=\(catId)", fallback: "Could not load poops")
+    }
+
+    func createPoop(catId: String, timestamp: Date, hardness: Int) async throws -> Poop {
+        struct Body: Encodable { let cat_id: String; let timestamp: String; let hardness: Int }
+        return try await send(
+            "poops/", method: "POST",
+            json: Body(cat_id: catId, timestamp: DateCoding.formatTimestamp(timestamp), hardness: hardness),
+            fallback: "Failed to add poop"
+        )
+    }
+
+    func updatePoop(id: String, timestamp: Date, hardness: Int) async throws -> Poop {
+        struct Body: Encodable { let timestamp: String; let hardness: Int }
+        return try await send(
+            "poops/\(id)", method: "PATCH",
+            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), hardness: hardness),
+            fallback: "Failed to save"
+        )
+    }
+
+    func deletePoop(id: String) async throws {
+        try await sendNoContent("poops/\(id)", method: "DELETE", fallback: "Failed to delete")
+    }
+
+    func addPoopPhotos(poopId: String, images: [Data]) async throws -> Poop {
+        var form = MultipartForm()
+        for image in images { form.addFile(name: "files", data: image) }
+        return try await send(
+            "poops/\(poopId)/photos", method: "POST", body: form.finish(),
+            contentType: form.contentType, fallback: "Failed to upload photos"
+        )
+    }
+
+    func deletePoopPhoto(poopId: String, photoId: String) async throws {
+        try await sendNoContent("poops/\(poopId)/photos/\(photoId)", method: "DELETE", fallback: "Failed to remove photo")
+    }
+
+    // MARK: Photos
+
+    func photoData(id: String) async throws -> Data {
+        let (data, _) = try await perform(
+            request("photos/\(id)/file", method: "GET", body: nil, contentType: nil, authenticated: true),
+            fallback: "Could not load photo"
+        )
+        return data
+    }
+
+    /// Makes a picked image fit the backend's 15 MB limit. Images under the limit go up unchanged
+    /// (the server re-encodes them and converts HEIC); larger ones are scaled down to JPEG.
+    nonisolated static func prepareUpload(_ data: Data) -> Data? {
+        if data.count <= maxPhotoBytes { return data }
+        guard let image = UIImage(data: data) else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        let scale = min(1, 4032 / longest)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+
+    // MARK: Plumbing
+
+    private func send<T: Decodable>(
+        _ path: String, method: String = "GET", json: some Encodable, fallback: String
+    ) async throws -> T {
+        try await send(path, method: method, body: JSONEncoder().encode(json), contentType: "application/json", fallback: fallback)
+    }
+
+    private func send<T: Decodable>(
+        _ path: String, method: String = "GET", body: Data? = nil, contentType: String? = nil,
+        authenticated: Bool = true, fallback: String
+    ) async throws -> T {
+        let (data, _) = try await perform(
+            request(path, method: method, body: body, contentType: contentType, authenticated: authenticated),
+            fallback: fallback
+        )
+        do {
+            return try Self.decoder.decode(T.self, from: data)
+        } catch {
+            throw APIError.server("Unexpected response from the server")
+        }
+    }
+
+    private func sendNoContent(_ path: String, method: String, fallback: String) async throws {
+        _ = try await perform(
+            request(path, method: method, body: nil, contentType: nil, authenticated: true),
+            fallback: fallback
+        )
+    }
+
+    private func request(
+        _ path: String, method: String, body: Data?, contentType: String?, authenticated: Bool
+    ) throws -> URLRequest {
+        guard let base = session.serverURL, let url = URL(string: base.absoluteString + "/" + path) else {
+            throw APIError.badServerURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        if authenticated {
+            guard let token = session.token else { throw APIError.unauthorized }
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    private func perform(_ request: URLRequest, fallback: String) async throws -> (Data, HTTPURLResponse) {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw APIError.network
+        }
+        guard let http = response as? HTTPURLResponse else { throw APIError.network }
+        let isAuthenticated = request.value(forHTTPHeaderField: "Authorization") != nil
+        if http.statusCode == 401, isAuthenticated {
+            session.signOut()
+            throw APIError.unauthorized
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw APIError.server(Self.detail(from: data) ?? fallback)
+        }
+        return (data, http)
+    }
+
+    /// FastAPI errors are `{"detail": "..."}`, or for validation errors `{"detail": [{"msg": ...}]}`.
+    private static func detail(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let detail = object["detail"] as? String { return detail }
+        if let list = object["detail"] as? [[String: Any]], let msg = list.first?["msg"] as? String { return msg }
+        return nil
+    }
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            guard let date = DateCoding.parseTimestamp(string) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Bad date: \(string)")
+            }
+            return date
+        }
+        return decoder
+    }()
+}
+
+/// multipart/form-data body. The backend detects image types from their bytes, so files are
+/// sent with a generic name and type.
+struct MultipartForm {
+    private let boundary = "CHI-\(UUID().uuidString)"
+    private var body = Data()
+
+    var contentType: String { "multipart/form-data; boundary=\(boundary)" }
+
+    mutating func addFile(name: String, data: Data) {
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"\(name)\"; filename=\"photo\"\r\n".utf8))
+        body.append(Data("Content-Type: application/octet-stream\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n".utf8))
+    }
+
+    func finish() -> Data {
+        body + Data("--\(boundary)--\r\n".utf8)
+    }
+}

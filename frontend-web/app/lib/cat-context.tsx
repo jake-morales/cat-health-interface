@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
+import type { PhotoCrop } from "~/lib/photos";
 import { clearSelectedCatId, getSelectedCatId, setSelectedCatId } from "~/lib/selected-cat";
 
 export interface Cat {
@@ -8,6 +9,8 @@ export interface Cat {
   breed: string | null;
   age: number | null;
   birthday: string | null;
+  photo_id: string | null;
+  photo_crop: PhotoCrop | null;
 }
 
 interface CatContextValue {
