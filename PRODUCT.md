@@ -6,7 +6,7 @@
 
 ios
 
-The phone is the primary surface and should feel native. Today the mobile client is an Expo / React Native app (`frontend-mobile/`, iOS and Android); the plan is to rebuild the iOS client in SwiftUI for native feel and performance. Android is not supported in the near future; if it comes, it will be a separate native client in its own folder. The React web app (`frontend-web/`) is a secondary companion.
+The phone is the primary surface and should feel native. The mobile client is a native SwiftUI iOS app (`frontend-ios/`). Android is not supported in the near future; if it comes, it will be a separate native client in its own folder. The React web app (`frontend-web/`) is a secondary companion.
 
 ## Users
 
@@ -45,7 +45,7 @@ Built specifically for cats, not as a generic pet or human health tracker. Scale
 ## Brand Commitments
 
 - Name: **CHI**, named after the founder's cat, Chi, and standing for Cat Health Interface. Use "CHI" in the UI; the web app's current "Cat Health" titles are outdated.
-- No logo or brand assets yet. The mobile icons are Expo defaults.
+- No logo or brand assets yet. The iOS app has no custom icon yet.
 
 ## Evidence on Hand
 

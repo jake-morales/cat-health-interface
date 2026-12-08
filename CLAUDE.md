@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop logs; feedings and weight are planned). Monorepo with three independent projects, each with its own package manager and no shared code:
+Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop logs; feedings and weight are planned). Monorepo with three independent projects, each with its own toolchain and no shared code:
 
 - `backend/` — Python 3.12 FastAPI + SQLAlchemy on PostgreSQL, managed with `uv`. Self-hosted on a single home server alongside Postgres.
 - `frontend-web/` — React 19 + React Router v7 (SPA mode, `ssr: false`) + Tailwind v4, managed with `bun`.
-- `frontend-mobile/` — Expo 54 / React Native with expo-router, managed with `npm`.
+- `frontend-ios/` — native SwiftUI iOS app (Xcode project `CHI.xcodeproj`, iOS 17+, no third-party dependencies); see `frontend-ios/README.md` for running it on a phone.
 
 There is no test suite in any project.
 
@@ -33,12 +33,9 @@ bun run typecheck   # react-router typegen && tsc
 bun run build
 ```
 
-Mobile (run from `frontend-mobile/`):
+iOS (from repo root; or open `frontend-ios/CHI.xcodeproj` in Xcode and ⌘R):
 ```bash
-npm install
-npx expo start
-npm run lint        # expo lint
-npx tsc --noEmit
+xcodebuild -project frontend-ios/CHI.xcodeproj -scheme CHI -destination 'platform=iOS Simulator,name=iPhone 15 Pro' build
 ```
 
 ## Backend architecture
@@ -57,14 +54,16 @@ npx tsc --noEmit
 
 ## Frontends
 
-Both frontends implement the same features independently (duplicated logic, not shared):
-- `lib/auth.ts` — token + user_id storage (web: `localStorage`; mobile: `AsyncStorage` with an in-memory cache, so `loadAuthFromStorage()` must run before `getToken()`), plus `API_BASE`.
+The web and iOS frontends implement the same features independently (duplicated logic, not shared). Web:
+- `lib/auth.ts` — token + user_id storage in `localStorage`, plus `API_BASE`.
 - `lib/cat-context.tsx` — `CatProvider`/`useCats()` fetches the user's cats and tracks the selected cat (persisted via `lib/selected-cat.ts`); on 401 it clears auth and redirects to login.
 - Pages call `fetch(`${API_BASE}/...`)` directly with a `Bearer` header.
 
-`API_BASE` is hard-coded: web points at `http://localhost:8000`, mobile at the production host `https://mychi.online`. Change it in `lib/auth.ts` when pointing at a different backend.
+`API_BASE` is hard-coded to `http://localhost:8000`; change it in `lib/auth.ts` when pointing at a different backend.
 
-Web routes are declared in `frontend-web/app/routes.ts`; authenticated pages sit under the `routes/app-layout.tsx` layout (`/dashboard/*`), which guards on `isLoggedIn()` and wraps them in `CatProvider`. Mobile uses expo-router file routes with authenticated screens in `app/(app)/`. Web imports use the `~/` alias for `app/`.
+The SwiftUI app (`frontend-ios/CHI/`) mirrors this natively: `Core/APIClient.swift` makes every request (a 401 signs the `Session` out), `Core/Session.swift` keeps the token in the Keychain and a user-editable server URL (default `https://mychi.online`, changeable on the login screen) in UserDefaults, and `Core/CatStore.swift` is the equivalent of `cat-context`. It also supports cat profile photos and poop photos (uploads go without a crop; existing crops are honoured when displaying).
+
+Web routes are declared in `frontend-web/app/routes.ts`; authenticated pages sit under the `routes/app-layout.tsx` layout (`/dashboard/*`), which guards on `isLoggedIn()` and wraps them in `CatProvider`. Web imports use the `~/` alias for `app/`.
 
 ## Deployment
 

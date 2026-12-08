@@ -7,12 +7,12 @@ A cat health tracking app for helping owners stay on top of their cat's care. Lo
 
 ```mermaid
 flowchart LR
-    mobile["<b>Frontend Mobile</b><br/>(React Native + Expo)"]
+    ios["<b>Frontend iOS</b><br/>(SwiftUI)"]
     web["<b>Frontend Web</b><br/>(React)"]
     backend["<b>Backend</b><br/>(Python/FastAPI)<br/>"]
     db["<b>Database</b><br/>(PostgreSQL)"]
 
-    mobile --> backend
+    ios --> backend
     web --> backend
     backend --> db
 
@@ -20,7 +20,7 @@ flowchart LR
     classDef backend fill:#EEFCE8,stroke:#15803D,stroke-width:2px,color:#0F172A,rx:8,ry:8;
     classDef database fill:#FFF7E6,stroke:#C2410C,stroke-width:2px,color:#0F172A,rx:8,ry:8;
 
-    class mobile,web frontend;
+    class ios,web frontend;
     class backend backend;
     class db database;
 
@@ -32,4 +32,4 @@ The backend and PostgreSQL run on a single self-hosted server.
 ## Development
 
 1. Start the Python backend locally. See `backend/README.md` for details.
-2. Start either the web frontend `frontend-web/README.md` or mobile frontend `frontend-mobile/README.md` locally
+2. Start either the web frontend (`frontend-web/README.md`) or the iOS app (`frontend-ios/README.md`) locally.
