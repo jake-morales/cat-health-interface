@@ -1,1 +1,4 @@
 .env
+.DS_Store
+xcuserdata/
+frontend-ios/CHI.xcodeproj/project.xcworkspace/
