@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { CatAvatar } from "~/components/cat-avatar";
+import { CatSharing } from "~/components/cat-sharing";
 import { CroppedImage } from "~/components/cropped-image";
 import { PhotoAdjuster } from "~/components/photo-adjuster";
+import { ReceivedInvites } from "~/components/received-invites";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
 import { useCats, type Cat } from "~/lib/cat-context";
 import {
@@ -156,6 +158,10 @@ function CatRow({
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [photoChange, setPhotoChange] = useState<PhotoChange>(NO_PHOTO_CHANGE);
+  const handleUnauthorized = useCallback(() => {
+    clearAuth();
+    navigate("/login");
+  }, [navigate]);
   const [edit, setEdit] = useState<EditState>({
     name: "",
     breed: "",
@@ -311,6 +317,16 @@ function CatRow({
             </button>
           </div>
         </form>
+        <div className="mt-4">
+          <CatSharing
+            cat={cat}
+            onUnauthorized={handleUnauthorized}
+            onLeft={() => {
+              setEditing(false);
+              onDeleted(cat.id);
+            }}
+          />
+        </div>
       </li>
     );
   }
@@ -428,7 +444,7 @@ export default function DashboardSettings() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">Cats</h2>
-            <p className="text-sm text-gray-500">Manage your cats.</p>
+            <p className="text-sm text-gray-500">Manage your cats, and who you share them with.</p>
           </div>
           <button
             onClick={() => setShowForm((v) => !v)}
@@ -496,6 +512,13 @@ export default function DashboardSettings() {
             </form>
           </div>
         )}
+
+        <ReceivedInvites
+          onUnauthorized={() => {
+            clearAuth();
+            navigate("/login");
+          }}
+        />
 
         {cats.length === 0 ? (
           <div className="text-center py-12 text-gray-400 bg-white border border-gray-200 rounded-2xl">

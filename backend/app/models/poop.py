@@ -12,7 +12,7 @@ class Poop(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     cat_id = Column(UUID(as_uuid=True), ForeignKey("cats.id", ondelete="CASCADE"), nullable=False, index=True)
-    owner_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    owner_id = Column(UUID(as_uuid=True), nullable=False, index=True)  # who logged it; access is via the cat
     timestamp = Column(DateTime(timezone=True), nullable=False)
     hardness = Column(Integer, nullable=False)
 

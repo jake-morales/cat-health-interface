@@ -3,6 +3,8 @@ CHI = Cat Health Interface
 
 A cat health tracking app for helping owners stay on top of their cat's care. Log your pet's habits, such as feedings, weight and fecal data.
 
+A cat can be managed by several people: a parent invites another parent by email, and once they accept, both see and keep the same cat's records. See [Shared management of cats](docs/shared-cats.md).
+
 ## Architecture
 
 ```mermaid

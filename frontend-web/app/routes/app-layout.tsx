@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { clearAuth, isLoggedIn } from "~/lib/auth";
 import { CatAvatar } from "~/components/cat-avatar";
+import { CountBadge } from "~/components/received-invites";
 import { CatProvider, useCats } from "~/lib/cat-context";
 import { clearSelectedCatId } from "~/lib/selected-cat";
 
@@ -26,7 +27,7 @@ function GearIcon() {
 
 function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const navigate = useNavigate();
-  const { cats, selectedCat, setSelectedCat } = useCats();
+  const { cats, selectedCat, setSelectedCat, receivedInvites } = useCats();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -144,7 +145,13 @@ function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
       <div className={`border-t border-gray-100 flex flex-col gap-1 ${open ? "px-3 py-4" : "px-2 py-4"}`}>
         <NavLink
           to="/dashboard/settings"
-          title={!open ? "Settings" : undefined}
+          title={
+            !open
+              ? receivedInvites.length > 0
+                ? `Settings (${receivedInvites.length} pending invite${receivedInvites.length === 1 ? "" : "s"})`
+                : "Settings"
+              : undefined
+          }
           className={({ isActive }) =>
             `flex items-center rounded-lg text-sm font-medium transition-colors ${
               open ? "gap-3 px-3 py-2" : "justify-center p-2"
@@ -153,8 +160,15 @@ function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
             }`
           }
         >
-          <GearIcon />
-          {open && <span>Settings</span>}
+          <span className="relative flex">
+            <GearIcon />
+            {!open && receivedInvites.length > 0 && (
+              // Collapsed sidebar: a dot on the icon; the count shows when expanded.
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" />
+            )}
+          </span>
+          {open && <span className="flex-1">Settings</span>}
+          {open && <CountBadge count={receivedInvites.length} />}
         </NavLink>
         <button
           onClick={handleLogout}

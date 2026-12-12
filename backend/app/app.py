@@ -3,8 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.db.database import Base, engine
-from app.models import cat, user, poop, photo  # noqa: F401 — registers models with Base metadata
-from app.routers import auth, cats, photos, poops, root
+from app.models import cat, cat_invite, cat_member, user, poop, photo  # noqa: F401 — registers models with Base metadata
+from app.routers import auth, cats, invites, photos, poops, root
 
 # Each gunicorn worker imports this module, so creation is serialised with a Postgres advisory
 # lock; otherwise workers starting together on an empty database race and crash.
@@ -35,6 +35,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(cats.router)
+app.include_router(invites.router)
 app.include_router(poops.router)
 app.include_router(photos.router)
 app.include_router(root.router)

@@ -7,12 +7,12 @@ import Security
 @MainActor
 @Observable
 final class Session {
-    static let defaultServer = "https://mychi.online"
+    static let defaultServer = "https://api.mychi.online"
 
     private(set) var token: String?
     private(set) var userId: String?
 
-    /// Base URL of the backend, e.g. "https://mychi.online" or "http://192.168.1.20:8000".
+    /// Base URL of the backend, e.g. "https://api.mychi.online" or "http://192.168.1.20:8000".
     var server: String {
         didSet { UserDefaults.standard.set(server, forKey: Keys.server) }
     }

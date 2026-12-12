@@ -90,6 +90,44 @@ final class APIClient {
         try await sendNoContent("cats/\(catId)/photo", method: "DELETE", fallback: "Failed to remove photo")
     }
 
+    // MARK: Sharing (see docs/shared-cats.md)
+
+    func catMembers(catId: String) async throws -> [CatMember] {
+        try await send("cats/\(catId)/members", fallback: "Couldn't load who manages this cat")
+    }
+
+    /// Removes a parent from the cat, or the signed-in user themselves (leaving it).
+    func removeCatMember(catId: String, userId: String) async throws {
+        try await sendNoContent("cats/\(catId)/members/\(userId)", method: "DELETE", fallback: "Couldn't remove that parent")
+    }
+
+    func sentInvites(catId: String) async throws -> [SentInvite] {
+        try await send("cats/\(catId)/invites", fallback: "Couldn't load invites")
+    }
+
+    /// Invites a parent by email. The server answers the same whether or not an account exists
+    /// for the email, so the app always reports the invite as sent.
+    func sendInvite(catId: String, email: String) async throws -> SentInvite {
+        try await send("cats/\(catId)/invites", method: "POST", json: ["email": email], fallback: "Couldn't send the invite")
+    }
+
+    /// Revokes a pending invite or dismisses a declined one.
+    func deleteSentInvite(catId: String, inviteId: String) async throws {
+        try await sendNoContent("cats/\(catId)/invites/\(inviteId)", method: "DELETE", fallback: "Couldn't update the invite")
+    }
+
+    func receivedInvites() async throws -> [ReceivedInvite] {
+        try await send("invites/", fallback: "Couldn't load invites")
+    }
+
+    func acceptInvite(id: String) async throws {
+        try await sendNoContent("invites/\(id)/accept", method: "POST", fallback: "Couldn't accept the invite")
+    }
+
+    func declineInvite(id: String) async throws {
+        try await sendNoContent("invites/\(id)/decline", method: "POST", fallback: "Couldn't decline the invite")
+    }
+
     // MARK: Poops
 
     func poops(catId: String) async throws -> [Poop] {

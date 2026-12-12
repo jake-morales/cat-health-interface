@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
 import type { PhotoCrop } from "~/lib/photos";
+import { fetchReceivedInvites, type ReceivedInvite } from "~/lib/sharing";
 import { clearSelectedCatId, getSelectedCatId, setSelectedCatId } from "~/lib/selected-cat";
 
 export interface Cat {
@@ -19,6 +20,9 @@ interface CatContextValue {
   loadingCats: boolean;
   setSelectedCat: (catId: string) => void;
   refreshCats: () => Promise<void>;
+  /** Pending invites from other parents to help manage their cats (shown with a badge). */
+  receivedInvites: ReceivedInvite[];
+  refreshInvites: () => Promise<void>;
 }
 
 const CatContext = createContext<CatContextValue | null>(null);
@@ -64,6 +68,22 @@ export function CatProvider({ children, onUnauthorized }: { children: React.Reac
     fetchCats();
   }, [fetchCats]);
 
+  const [receivedInvites, setReceivedInvites] = useState<ReceivedInvite[]>([]);
+
+  const fetchInvites = useCallback(async () => {
+    try {
+      const res = await fetchReceivedInvites();
+      // A 401 is handled by fetchCats, which runs alongside.
+      if (res.ok) setReceivedInvites(await res.json());
+    } catch {
+      // silently ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchInvites();
+  }, [fetchInvites]);
+
   function setSelectedCat(catId: string) {
     setSelectedCatId(catId);
     setSelectedCatIdState(catId);
@@ -72,7 +92,15 @@ export function CatProvider({ children, onUnauthorized }: { children: React.Reac
   const selectedCat = cats.find((c) => c.id === selectedCatId) ?? null;
 
   return (
-    <CatContext.Provider value={{ cats, selectedCat, loadingCats, setSelectedCat, refreshCats: fetchCats }}>
+    <CatContext.Provider value={{
+        cats,
+        selectedCat,
+        loadingCats,
+        setSelectedCat,
+        refreshCats: fetchCats,
+        receivedInvites,
+        refreshInvites: fetchInvites,
+      }}>
       {children}
     </CatContext.Provider>
   );

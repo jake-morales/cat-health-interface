@@ -28,11 +28,11 @@ xcodebuild -project frontend-ios/CHI.xcodeproj -scheme CHI -destination 'platfor
 
 ## Backend
 
-The app talks to `https://mychi.online` by default. To use another server (e.g. the home server or a dev backend), open **Server** on the login screen and enter its address, such as `http://192.168.1.20:8000`. Plain http is allowed for local-network addresses only; the first connection asks for Local Network permission. In the simulator, `http://localhost:8000` reaches a backend running on this Mac.
+The app talks to `https://api.mychi.online` by default. To use another server (e.g. the home server or a dev backend), open **Server** on the login screen and enter its address, such as `http://192.168.1.20:8000`. Plain http is allowed for local-network addresses only; the first connection asks for Local Network permission. In the simulator, `http://localhost:8000` reaches a backend running on this Mac.
 
 ## Layout
 
 - `CHI/Core/` — `APIClient` (all backend calls, 401 → sign out), `Session` (token in the Keychain, server URL), `CatStore` (cats + selected cat), models.
-- `CHI/Views/` — Login/sign-up, Poops (log, edit, delete, hardness breakdown, up to 5 photos per log), Cats (add/edit/delete, profile photo), Settings (log out).
+- `CHI/Views/` — Login/sign-up, Poops (log, edit, delete, hardness breakdown, up to 5 photos per log), Cats (add/edit/delete, profile photo, shared management: Managed by, invites, and answering received invites; see `docs/shared-cats.md`), Settings (log out). `SharingViews.swift` holds the sharing UI.
 
 Profile photos picked on iOS are uploaded without a crop (the avatar shows the photo's centre); crops set in the web app's photo adjuster are honoured when displaying.
