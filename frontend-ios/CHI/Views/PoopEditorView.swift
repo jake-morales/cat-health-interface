@@ -16,6 +16,7 @@ struct PoopEditorView: View {
     @State private var keptPhotoIds: [String]
     @State private var pending: [PendingPhoto] = []
     @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var showCamera = false
     @State private var saving = false
     @State private var error: String?
     @State private var confirmDelete = false
@@ -97,6 +98,14 @@ struct PoopEditorView: View {
                         Label("Add photos", systemImage: "photo.badge.plus")
                     }
                     .disabled(remainingPhotos == 0)
+                    if CameraView.isAvailable {
+                        Button {
+                            showCamera = true
+                        } label: {
+                            Label("Take photo", systemImage: "camera")
+                        }
+                        .disabled(remainingPhotos == 0)
+                    }
                 } header: {
                     Text("Photos")
                 } footer: {
@@ -136,6 +145,16 @@ struct PoopEditorView: View {
                     pending.append(contentsOf: loaded.prefix(remainingPhotos))
                     if loaded.count < items.count { error = "Some photos couldn't be read" }
                     pickerItems = []
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraView { data in
+                    guard remainingPhotos > 0 else { return }
+                    if let upload = APIClient.prepareUpload(data) {
+                        pending.append(PendingPhoto(data: upload, preview: UIImage(data: data)))
+                    } else {
+                        error = "That photo couldn't be read"
+                    }
                 }
             }
             .confirmationDialog("Delete this poop log?", isPresented: $confirmDelete, titleVisibility: .visible) {
