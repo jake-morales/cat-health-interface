@@ -79,7 +79,7 @@ struct LoginView: View {
 
                 Section {
                     DisclosureGroup("Server", isExpanded: $showServer) {
-                        TextField("https://mychi.online", text: $session.server)
+                        TextField("https://api.mychi.online", text: $session.server)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
