@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.access import get_member_cat, member_cat_ids
 from app.db.database import get_db
-from app.models.cat import Cat
 from app.models.photo import Photo
 from app.models.poop import Poop
 from app.routers.auth import get_current_user
@@ -41,9 +41,8 @@ def add_poop(
     current_user: uuid.UUID = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    cat = db.query(Cat).filter(Cat.id == body.cat_id, Cat.owner_id == current_user).first()
-    if cat is None:
-        raise HTTPException(status_code=404, detail="Cat not found")
+    get_member_cat(body.cat_id, current_user, db)
+    # owner_id records who logged it; every manager of the cat can see and change it.
     poop = Poop(owner_id=current_user, **body.model_dump())
     db.add(poop)
     db.commit()
@@ -57,7 +56,7 @@ def list_poops(
     current_user: uuid.UUID = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Poop).filter(Poop.owner_id == current_user)
+    query = db.query(Poop).filter(Poop.cat_id.in_(member_cat_ids(current_user)))
     if cat_id is not None:
         query = query.filter(Poop.cat_id == cat_id)
     return query.order_by(Poop.timestamp.desc()).all()
@@ -70,9 +69,7 @@ def update_poop(
     current_user: uuid.UUID = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    poop = db.query(Poop).filter(Poop.id == poop_id, Poop.owner_id == current_user).first()
-    if poop is None:
-        raise HTTPException(status_code=404, detail="Poop not found")
+    poop = _get_owned_poop(poop_id, current_user, db)
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(poop, field, value)
     db.commit()
@@ -96,7 +93,8 @@ def delete_poop(
 
 
 def _get_owned_poop(poop_id: uuid.UUID, current_user: uuid.UUID, db: Session) -> Poop:
-    poop = db.query(Poop).filter(Poop.id == poop_id, Poop.owner_id == current_user).first()
+    """The poop log, if the user manages its cat."""
+    poop = db.query(Poop).filter(Poop.id == poop_id, Poop.cat_id.in_(member_cat_ids(current_user))).first()
     if poop is None:
         raise HTTPException(status_code=404, detail="Poop not found")
     return poop
@@ -138,7 +136,7 @@ def delete_poop_photo(
 ):
     photo = (
         db.query(Photo)
-        .filter(Photo.id == photo_id, Photo.poop_id == poop_id, Photo.owner_id == current_user)
+        .filter(Photo.id == photo_id, Photo.poop_id == poop_id, Photo.cat_id.in_(member_cat_ids(current_user)))
         .first()
     )
     if photo is None:

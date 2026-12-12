@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
+from app.access import member_cat_ids
 from app.db.database import get_db
 from app.models.photo import Photo
 from app.routers.auth import get_current_user
@@ -19,7 +20,7 @@ def get_photo_file(
     db: Session = Depends(get_db),
 ):
     """Serve a cat profile photo or poop log photo. Uploads go through /cats and /poops."""
-    photo = db.query(Photo).filter(Photo.id == photo_id, Photo.owner_id == current_user).first()
+    photo = db.query(Photo).filter(Photo.id == photo_id, Photo.cat_id.in_(member_cat_ids(current_user))).first()
     if photo is None:
         raise HTTPException(status_code=404, detail="Photo not found")
     path = photo_path(photo.filename)

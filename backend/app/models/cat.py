@@ -11,7 +11,7 @@ class Cat(Base):
     __tablename__ = "cats"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    owner_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    owner_id = Column(UUID(as_uuid=True), nullable=False, index=True)  # who created it; access is via cat_members
     name = Column(String, nullable=False)
     breed = Column(String, nullable=True)
     age = Column(Integer, nullable=True)
