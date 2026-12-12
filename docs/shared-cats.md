@@ -99,8 +99,7 @@ addresses.
 | `cat_invites` | Invites: `cat_id`, `inviter_id`, `invitee_email`, `status` (`pending` / `declined`), timestamps. At most one pending invite per cat and email. Accepting deletes the invite and adds a `cat_members` row. |
 
 `owner_id` on `cats`, `poops` and `photos` now only records who created the row. It no longer
-controls access. Cats created before shared management existed are given their creator as
-their only member when the backend starts.
+controls access.
 
 ### API
 

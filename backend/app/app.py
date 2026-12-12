@@ -15,13 +15,6 @@ _ADDED_COLUMNS = [
     "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_width DOUBLE PRECISION",
     "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_height DOUBLE PRECISION",
 ]
-# Cats created before cat_members existed have only owner_id: make that user their member.
-# Cats that already have members are left alone.
-_BACKFILL_CAT_MEMBERS = """
-    INSERT INTO cat_members (cat_id, user_id, created_at)
-    SELECT c.id, c.owner_id, now() FROM cats c
-    WHERE NOT EXISTS (SELECT 1 FROM cat_members m WHERE m.cat_id = c.id)
-"""
 with engine.begin() as conn:
     conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _CREATE_TABLES_LOCK_ID})
     Base.metadata.create_all(bind=conn)
@@ -29,7 +22,6 @@ with engine.begin() as conn:
     # added here. Each statement must be safe to run on every start.
     for statement in _ADDED_COLUMNS:
         conn.execute(text(statement))
-    conn.execute(text(_BACKFILL_CAT_MEMBERS))
 
 app = FastAPI()
 
