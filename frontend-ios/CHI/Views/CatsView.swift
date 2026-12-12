@@ -24,9 +24,9 @@ struct CatsView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if catStore.cats.isEmpty && catStore.loading {
+                if catStore.cats.isEmpty && catStore.receivedInvites.isEmpty && catStore.loading {
                     ProgressView()
-                } else if catStore.cats.isEmpty {
+                } else if catStore.cats.isEmpty && catStore.receivedInvites.isEmpty {
                     ContentUnavailableView {
                         Label("No cats yet", systemImage: "pawprint")
                     } description: {
@@ -37,8 +37,15 @@ struct CatsView: View {
                     }
                 } else {
                     List {
+                        if !catStore.receivedInvites.isEmpty {
+                            ReceivedInvitesSection()
+                        }
                         if let error = error ?? catStore.error {
                             Text(error).foregroundStyle(.red)
+                        }
+                        if catStore.cats.isEmpty {
+                            Text("No cats yet. Accept an invite above, or add your own with +.")
+                                .foregroundStyle(.secondary)
                         }
                         ForEach(catStore.cats) { cat in
                             Button {
@@ -54,7 +61,10 @@ struct CatsView: View {
                     }
                 }
             }
-            .refreshable { await catStore.refresh() }
+            .refreshable {
+                await catStore.refresh()
+                await catStore.refreshInvites()
+            }
             .navigationTitle("Cats")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -75,7 +85,7 @@ struct CatsView: View {
             ) { cat in
                 Button("Delete", role: .destructive) { Task { await delete(cat) } }
             } message: { _ in
-                Text("All of this cat's poop logs and photos are deleted too. This can't be undone.")
+                Text("All of this cat's poop logs and photos are deleted too, for every parent who manages it. This can't be undone. To stop managing a shared cat, open it and choose Leave instead.")
             }
         }
     }
@@ -186,6 +196,13 @@ struct CatEditorView: View {
 
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
+                }
+
+                if let cat {
+                    CatSharingSections(cat: cat) {
+                        Task { await catStore.refresh() }
+                        dismiss()
+                    }
                 }
             }
             .navigationTitle(cat == nil ? "Add a cat" : "Edit \(cat!.name)")

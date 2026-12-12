@@ -44,6 +44,7 @@ struct RootView: View {
 
 struct MainView: View {
     @Environment(CatStore.self) private var catStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -51,9 +52,15 @@ struct MainView: View {
                 .tabItem { Label("Poops", systemImage: "list.bullet.clipboard") }
             CatsView()
                 .tabItem { Label("Cats", systemImage: "pawprint") }
+                // Pending invites from other parents; answered at the top of the Cats tab.
+                .badge(catStore.receivedInvites.count)
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .task { await catStore.refresh() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Check for new invites whenever the app comes to the foreground.
+            if phase == .active { Task { await catStore.refreshInvites() } }
+        }
     }
 }

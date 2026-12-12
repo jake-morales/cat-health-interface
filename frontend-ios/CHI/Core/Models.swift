@@ -63,6 +63,58 @@ struct Poop: Codable, Identifiable, Hashable {
     }
 }
 
+/// A parent who manages a cat. All of a cat's parents have the same access.
+struct CatMember: Decodable, Identifiable, Hashable {
+    let userId: String
+    let email: String
+
+    var id: String { userId }
+
+    enum CodingKeys: String, CodingKey {
+        case email
+        case userId = "user_id"
+    }
+}
+
+/// An invite for someone to manage a cat, as the cat's parents see it. Accepted invites are
+/// removed and the person becomes a member.
+struct SentInvite: Decodable, Identifiable, Hashable {
+    enum Status: String, Decodable {
+        case pending, declined
+    }
+
+    let id: String
+    let email: String
+    let status: Status
+    /// The inviting parent's email; nil if that account no longer exists.
+    let invitedBy: String?
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, email, status
+        case invitedBy = "invited_by"
+        case createdAt = "created_at"
+    }
+}
+
+/// An invite addressed to the signed-in user.
+struct ReceivedInvite: Decodable, Identifiable, Hashable {
+    let id: String
+    let catId: String
+    let catName: String
+    /// The inviting parent's email; nil if that account no longer exists.
+    let invitedBy: String?
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case catId = "cat_id"
+        case catName = "cat_name"
+        case invitedBy = "invited_by"
+        case createdAt = "created_at"
+    }
+}
+
 struct AuthResponse: Decodable {
     let accessToken: String
     let userId: String

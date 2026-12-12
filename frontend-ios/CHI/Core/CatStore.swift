@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// The user's cats and which one is selected (persisted across launches).
+/// The user's cats, which one is selected (persisted across launches), and the invites other
+/// parents have sent the user to help manage theirs.
 @MainActor
 @Observable
 final class CatStore {
@@ -11,6 +12,8 @@ final class CatStore {
     private(set) var loading = false
     private(set) var loaded = false
     var error: String?
+    /// Pending invites addressed to the user; their count is the badge on the Cats tab.
+    private(set) var receivedInvites: [ReceivedInvite] = []
 
     var selectedCatId: String? {
         didSet { UserDefaults.standard.set(selectedCatId, forKey: Self.selectedCatKey) }
@@ -42,6 +45,14 @@ final class CatStore {
         }
     }
 
+    func refreshInvites() async {
+        do {
+            receivedInvites = try await api.receivedInvites()
+        } catch {
+            // Leave the last list; the badge is only a hint, and cat errors are shown already.
+        }
+    }
+
     /// Replaces a cat in the list after an update (e.g. a new photo).
     func replace(_ cat: Cat) {
         if let index = cats.firstIndex(where: { $0.id == cat.id }) {
@@ -51,6 +62,7 @@ final class CatStore {
 
     func reset() {
         cats = []
+        receivedInvites = []
         loaded = false
         error = nil
         selectedCatId = nil

@@ -10,6 +10,9 @@ declines from their own account.
 
 ## The flow
 
+The steps below are for the web app. The iOS app has the same screens, in slightly different
+places; see [On iOS](#on-ios).
+
 ### Parent 1: inviting someone
 
 1. Go to **Settings → Cats** and click **Edit** on the cat.
@@ -60,6 +63,18 @@ stateDiagram-v2
     Declined --> Pending: a parent invites the same email again
     Member --> [*]: removed by a parent, or leaves
 ```
+
+### On iOS
+
+- **Inviting and managing parents:** in the **Cats** tab, tap a cat. Its edit sheet has the
+  same **Managed by** section (with **Add parent**, **Remove** and **Leave**) and the same
+  **Invites** section (Pending / Declined, with **Revoke** / **Dismiss**). These apply right away,
+  not when you tap Save.
+- **Answering invites:** the **Cats** tab shows a red badge with the number of pending invites,
+  and an **Invites** section at the top of its list with **Accept** and **Decline**. The app checks
+  for new invites whenever it comes to the foreground, and on pull to refresh.
+
+The iOS app has no Cats area inside Settings; its Cats tab plays that role.
 
 ## Privacy: no account enumeration
 
@@ -112,5 +127,6 @@ for a cat that doesn't exist.
   and the cat's Invites, in the cat's edit form), `components/received-invites.tsx` (the invitee's
   Invites box and the red count badge). The received invites are loaded in `lib/cat-context.tsx`
   so the sidebar can show the badge.
-- iOS: shared cats show up in the app with full access, but the invite and parent screens exist
-  only on the web so far.
+- iOS: `frontend-ios/CHI/Views/SharingViews.swift` (`CatSharingSections` in the cat editor
+  sheet, `ReceivedInvitesSection` at the top of the Cats tab), API calls in `Core/APIClient.swift`
+  (the Sharing section), and `CatStore.receivedInvites` for the tab badge.
