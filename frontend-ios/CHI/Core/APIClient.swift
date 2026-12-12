@@ -34,10 +34,11 @@ final class APIClient {
 
     // MARK: Auth
 
-    func login(username: String, password: String) async throws -> AuthResponse {
+    func login(email: String, password: String) async throws -> AuthResponse {
         var form = URLComponents()
+        // The OAuth2 token form calls this field "username"; it holds the email.
         form.queryItems = [
-            URLQueryItem(name: "username", value: username),
+            URLQueryItem(name: "username", value: email),
             URLQueryItem(name: "password", value: password),
         ]
         // URLComponents leaves "+" alone, which a form decoder would read as a space.
@@ -45,12 +46,12 @@ final class APIClient {
         return try await send(
             "token", method: "POST", body: Data(body.utf8),
             contentType: "application/x-www-form-urlencoded", authenticated: false,
-            fallback: "Invalid username or password"
+            fallback: "Invalid email or password"
         )
     }
 
-    func register(username: String, password: String) async throws -> AuthResponse {
-        let body = try JSONEncoder().encode(["username": username, "password": password])
+    func register(email: String, password: String) async throws -> AuthResponse {
+        let body = try JSONEncoder().encode(["email": email, "password": password])
         return try await send(
             "register", method: "POST", body: body, contentType: "application/json",
             authenticated: false, fallback: "Could not create account"

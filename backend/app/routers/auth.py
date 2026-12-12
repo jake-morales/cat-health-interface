@@ -1,10 +1,12 @@
+import re
 import uuid
 import jwt
 import bcrypt
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+from pydantic_core import PydanticCustomError
 from sqlalchemy.orm import Session
 
 from app.config import SECRET_KEY
@@ -23,8 +25,12 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
 
 
-def authenticate_user(username: str, password: str, db: Session) -> User | None:
-    user = db.query(User).filter(User.username == username).first()
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def authenticate_user(email: str, password: str, db: Session) -> User | None:
+    user = db.query(User).filter(User.email == normalize_email(email)).first()
     if user is None or not verify_password(password, user.password_hash):
         return None
     return user
@@ -52,17 +58,28 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> uuid.UUID:
     return uuid.UUID(user_id)
 
 
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 class UserCreate(BaseModel):
-    username: str
+    email: str
     password: str
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, value: str) -> str:
+        value = normalize_email(value)
+        if not EMAIL_PATTERN.match(value):
+            raise PydanticCustomError("email", "Enter a valid email address")
+        return value
 
 
 @router.post("/register", status_code=201)
 def register(body: UserCreate, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.username == body.username).first():
-        raise HTTPException(status_code=400, detail="Username already taken")
+    if db.query(User).filter(User.email == body.email).first():
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
     hashed = bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode()
-    user = User(username=body.username, password_hash=hashed)
+    user = User(email=body.email, password_hash=hashed)
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -72,11 +89,12 @@ def register(body: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/token")
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    # The OAuth2 password form names its field "username"; it carries the email.
     user = authenticate_user(form_data.username, form_data.password, db)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
+            detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
     token = create_access_token(subject=str(user.id))
@@ -84,5 +102,8 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
 
 @router.get("/me")
-def read_me(current_user: str = Depends(get_current_user)):
-    return {"username": current_user}
+def read_me(current_user: uuid.UUID = Depends(get_current_user), db: Session = Depends(get_db)):
+    user = db.get(User, current_user)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    return {"user_id": str(user.id), "email": user.email}
