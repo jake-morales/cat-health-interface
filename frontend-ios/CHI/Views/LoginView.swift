@@ -5,10 +5,10 @@ struct LoginView: View {
     @Environment(APIClient.self) private var api
 
     private enum Mode: String, CaseIterable { case login = "Log in", signup = "Sign up" }
-    private enum Field { case username, password }
+    private enum Field { case email, password }
 
     @State private var mode: Mode = .login
-    @State private var username = ""
+    @State private var email = ""
     @State private var password = ""
     @State private var error: String?
     @State private var loading = false
@@ -41,11 +41,12 @@ struct LoginView: View {
                 }
 
                 Section {
-                    TextField("Username", text: $username)
+                    TextField("Email", text: $email)
                         .textContentType(.username)
+                        .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .focused($focus, equals: .username)
+                        .focused($focus, equals: .email)
                         .submitLabel(.next)
                         .onSubmit { focus = .password }
                     SecureField("Password", text: $password)
@@ -73,7 +74,7 @@ struct LoginView: View {
                             Spacer()
                         }
                     }
-                    .disabled(loading || username.isEmpty || password.isEmpty)
+                    .disabled(loading || email.isEmpty || password.isEmpty)
                 }
 
                 Section {
@@ -97,14 +98,14 @@ struct LoginView: View {
     }
 
     private func submit() async {
-        guard !username.isEmpty, !password.isEmpty, !loading else { return }
+        guard !email.isEmpty, !password.isEmpty, !loading else { return }
         error = nil
         loading = true
         defer { loading = false }
         do {
             let auth = mode == .login
-                ? try await api.login(username: username, password: password)
-                : try await api.register(username: username, password: password)
+                ? try await api.login(email: email, password: password)
+                : try await api.register(email: email, password: password)
             session.signIn(auth)
         } catch {
             self.error = error.localizedDescription

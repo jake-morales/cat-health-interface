@@ -15,8 +15,26 @@ _ADDED_COLUMNS = [
     "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_width DOUBLE PRECISION",
     "ALTER TABLE photos ADD COLUMN IF NOT EXISTS crop_height DOUBLE PRECISION",
 ]
+# Login moved from usernames to emails: rename the column (and its index) on databases
+# created before the switch, and give the one existing account its email. Runs once; on
+# later starts (or a fresh database) the column check makes it a no-op.
+_USERNAME_TO_EMAIL = """
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'username'
+    ) THEN
+        ALTER TABLE users RENAME COLUMN username TO email;
+        ALTER INDEX IF EXISTS ix_users_username RENAME TO ix_users_email;
+        UPDATE users SET email = 'jake.h.morales@gmail.com' WHERE email = 'jakem';
+        UPDATE users SET email = lower(trim(email));
+    END IF;
+END $$;
+"""
 with engine.begin() as conn:
     conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _CREATE_TABLES_LOCK_ID})
+    conn.execute(text(_USERNAME_TO_EMAIL))
     Base.metadata.create_all(bind=conn)
     # There's no migration tool yet, so columns added after a table was first created are
     # added here. Each statement must be safe to run on every start.
