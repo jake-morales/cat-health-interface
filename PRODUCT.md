@@ -33,7 +33,8 @@ Built specifically for cats, not as a generic pet or human health tracker. Scale
 
 ## Capabilities and Constraints
 
-- **Accounts:** username/password signup and login; each owner sees only their own cats and records.
+- **Accounts:** email/password signup and login; each user sees only the cats they manage and those cats' records.
+- **Shared cats:** a cat can have several parents with equal access, added by email invite.
 - **Cats:** name, breed, age, birthday, and an optional profile photo with saved crop framing.
 - **Poop logs:** timestamp plus a 1–7 hardness scale (1 Separate hard lumps, 2 Lumpy sausage, 3 Cracked sausage, 4 Smooth sausage, 5 Soft blobs, 6 Mushy, 7 Watery), optional notes, and up to 5 reference photos per log. The app shows a hardness breakdown.
 - **Vomit logs:** timestamp, optional notes, and up to 5 reference photos per log. A month calendar separates days with a vomit, days an owner confirmed had none, and days not recorded; unrecorded days are never assumed to be vomit-free.
