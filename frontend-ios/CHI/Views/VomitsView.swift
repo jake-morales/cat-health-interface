@@ -44,7 +44,7 @@ struct VomitsView: View {
                 .sheet(item: $editing) { target in
                     switch target {
                     case .new(let catId):
-                        VomitEditorView(catId: catId, vomit: nil) { saved in upsert(saved) } onDelete: { _ in }
+                        VomitEditorView(catId: catId, vomit: nil) { saved in showNew(saved) } onDelete: { _ in }
                     case .existing(let vomit):
                         VomitEditorView(catId: vomit.catId, vomit: vomit) { saved in upsert(saved) } onDelete: { id in
                             vomits.removeAll { $0.id == id }
@@ -162,6 +162,16 @@ struct VomitsView: View {
             if remove { freeDays.remove(day) } else { freeDays.insert(day) }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// Shows a new log, switching to its cat if another one was picked in the editor.
+    private func showNew(_ vomit: Vomit) {
+        if vomit.catId == catStore.selectedCatId {
+            upsert(vomit)
+        } else {
+            // Changing the selection loads that cat's list, including this log.
+            catStore.selectedCatId = vomit.catId
         }
     }
 

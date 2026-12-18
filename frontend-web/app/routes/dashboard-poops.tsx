@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
 import { useCats } from "~/lib/cat-context";
+import { CatField } from "~/components/cat-field";
 import { LogPhotoPicker, LogPhotoStrip } from "~/components/log-photos";
 import { NotesField, NotesText } from "~/components/notes-field";
 import {
@@ -307,18 +308,25 @@ function PoopRow({
 
 export default function DashboardPoops() {
   const navigate = useNavigate();
-  const { selectedCat } = useCats();
+  const { cats, selectedCat, setSelectedCat } = useCats();
 
   const [poops, setPoops] = useState<Poop[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
+  // The cat picked in the form; null means the selected cat.
+  const [pickedCatId, setPickedCatId] = useState<string | null>(null);
+  const formCat = cats.find((c) => c.id === pickedCatId) ?? selectedCat;
   const [timestamp, setTimestamp] = useState(() => toLocalDatetimeValue(new Date()));
   const [hardness, setHardness] = useState("");
   const [notes, setNotes] = useState("");
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // The cat on screen, so a slow response for a previously selected one is dropped.
+  const currentCatId = useRef<string | null>(null);
+  currentCatId.current = selectedCat?.id ?? null;
 
   const fetchPoops = useCallback(async () => {
     if (!selectedCat) return;
@@ -332,12 +340,12 @@ export default function DashboardPoops() {
         navigate("/login");
         return;
       }
-      const data = await res.json();
-      setPoops(data);
+      const data: Poop[] = await res.json();
+      if (currentCatId.current === selectedCat.id) setPoops(data);
     } catch {
       // silently ignore
     } finally {
-      setLoading(false);
+      if (currentCatId.current === selectedCat.id) setLoading(false);
     }
   }, [selectedCat, navigate]);
 
@@ -346,9 +354,14 @@ export default function DashboardPoops() {
     fetchPoops();
   }, [fetchPoops]);
 
+  // Selecting another cat resets the form's choice to it.
+  useEffect(() => {
+    setPickedCatId(null);
+  }, [selectedCat?.id]);
+
   async function handleAddPoop(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedCat) return;
+    if (!formCat) return;
     setFormError(null);
     setSubmitting(true);
 
@@ -360,7 +373,7 @@ export default function DashboardPoops() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          cat_id: selectedCat.id,
+          cat_id: formCat.id,
           timestamp: new Date(timestamp).toISOString(),
           hardness: parseInt(hardness, 10),
           notes,
@@ -388,7 +401,13 @@ export default function DashboardPoops() {
           photoError = `Poop logged, but the photos weren't uploaded: ${failureReason(err)}. You can add them with Edit.`;
         }
       }
-      setPoops((prev) => [newPoop, ...prev]);
+      if (newPoop.cat_id === currentCatId.current) {
+        setPoops((prev) => [newPoop, ...prev]);
+      } else {
+        // Show the cat it was logged for; its list is fetched, including this log.
+        setSelectedCat(newPoop.cat_id);
+      }
+      setPickedCatId(null);
       setTimestamp(toLocalDatetimeValue(new Date()));
       setHardness("");
       setNotes("");
@@ -407,7 +426,7 @@ export default function DashboardPoops() {
     }
   }
 
-  if (!selectedCat) {
+  if (!selectedCat || !formCat) {
     return (
       <div className="flex flex-col items-center justify-center h-full min-h-64 text-center">
         <div className="text-5xl mb-3">🐾</div>
@@ -424,7 +443,10 @@ export default function DashboardPoops() {
           <span className="ml-2 text-base font-normal text-gray-500">— {selectedCat.name}</span>
         </h1>
         <button
-          onClick={() => setShowForm((v) => !v)}
+          onClick={() => {
+            setPickedCatId(null);
+            setShowForm(!showForm);
+          }}
           className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors"
         >
           {showForm ? "Cancel" : "+ Add Poop"}
@@ -435,6 +457,7 @@ export default function DashboardPoops() {
         <div className="bg-white border border-gray-200 rounded-2xl p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Log a poop</h2>
           <form onSubmit={handleAddPoop} className="space-y-4">
+            <CatField value={formCat.id} onChange={setPickedCatId} />
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 When <span className="text-red-500">*</span>
