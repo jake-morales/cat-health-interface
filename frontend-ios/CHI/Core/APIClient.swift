@@ -23,7 +23,9 @@ enum APIError: LocalizedError {
 @MainActor
 @Observable
 final class APIClient {
-    nonisolated static let maxPoopPhotos = 5
+    /// Most photos one poop or vomit log can have.
+    nonisolated static let maxLogPhotos = 5
+    nonisolated static let maxNotesLength = 2000
     nonisolated static let maxPhotoBytes = 15 * 1024 * 1024
 
     @ObservationIgnored private let session: Session
@@ -134,20 +136,20 @@ final class APIClient {
         try await send("poops/?cat_id=\(catId)", fallback: "Could not load poops")
     }
 
-    func createPoop(catId: String, timestamp: Date, hardness: Int) async throws -> Poop {
-        struct Body: Encodable { let cat_id: String; let timestamp: String; let hardness: Int }
+    func createPoop(catId: String, timestamp: Date, hardness: Int, notes: String) async throws -> Poop {
+        struct Body: Encodable { let cat_id: String; let timestamp: String; let hardness: Int; let notes: String }
         return try await send(
             "poops/", method: "POST",
-            json: Body(cat_id: catId, timestamp: DateCoding.formatTimestamp(timestamp), hardness: hardness),
+            json: Body(cat_id: catId, timestamp: DateCoding.formatTimestamp(timestamp), hardness: hardness, notes: notes),
             fallback: "Failed to add poop"
         )
     }
 
-    func updatePoop(id: String, timestamp: Date, hardness: Int) async throws -> Poop {
-        struct Body: Encodable { let timestamp: String; let hardness: Int }
+    func updatePoop(id: String, timestamp: Date, hardness: Int, notes: String) async throws -> Poop {
+        struct Body: Encodable { let timestamp: String; let hardness: Int; let notes: String }
         return try await send(
             "poops/\(id)", method: "PATCH",
-            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), hardness: hardness),
+            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), hardness: hardness, notes: notes),
             fallback: "Failed to save"
         )
     }
@@ -167,6 +169,60 @@ final class APIClient {
 
     func deletePoopPhoto(poopId: String, photoId: String) async throws {
         try await sendNoContent("poops/\(poopId)/photos/\(photoId)", method: "DELETE", fallback: "Failed to remove photo")
+    }
+
+    // MARK: Vomits
+
+    func vomits(catId: String) async throws -> [Vomit] {
+        try await send("vomits/?cat_id=\(catId)", fallback: "Could not load vomits")
+    }
+
+    func createVomit(catId: String, timestamp: Date, notes: String) async throws -> Vomit {
+        struct Body: Encodable { let cat_id: String; let timestamp: String; let notes: String }
+        return try await send(
+            "vomits/", method: "POST",
+            json: Body(cat_id: catId, timestamp: DateCoding.formatTimestamp(timestamp), notes: notes),
+            fallback: "Failed to add vomit"
+        )
+    }
+
+    func updateVomit(id: String, timestamp: Date, notes: String) async throws -> Vomit {
+        struct Body: Encodable { let timestamp: String; let notes: String }
+        return try await send(
+            "vomits/\(id)", method: "PATCH",
+            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), notes: notes),
+            fallback: "Failed to save"
+        )
+    }
+
+    func deleteVomit(id: String) async throws {
+        try await sendNoContent("vomits/\(id)", method: "DELETE", fallback: "Failed to delete")
+    }
+
+    func addVomitPhotos(vomitId: String, images: [Data]) async throws -> Vomit {
+        var form = MultipartForm()
+        for image in images { form.addFile(name: "files", data: image) }
+        return try await send(
+            "vomits/\(vomitId)/photos", method: "POST", body: form.finish(),
+            contentType: form.contentType, fallback: "Failed to upload photos"
+        )
+    }
+
+    func deleteVomitPhoto(vomitId: String, photoId: String) async throws {
+        try await sendNoContent("vomits/\(vomitId)/photos/\(photoId)", method: "DELETE", fallback: "Failed to remove photo")
+    }
+
+    /// Days ("YYYY-MM-DD") confirmed as having no vomit.
+    func vomitFreeDays(catId: String) async throws -> [String] {
+        try await send("cats/\(catId)/vomit-free-days/", fallback: "Could not load no-vomit days")
+    }
+
+    func addVomitFreeDay(catId: String, day: String) async throws {
+        try await sendNoContent("cats/\(catId)/vomit-free-days/\(day)", method: "PUT", fallback: "Failed to save")
+    }
+
+    func deleteVomitFreeDay(catId: String, day: String) async throws {
+        try await sendNoContent("cats/\(catId)/vomit-free-days/\(day)", method: "DELETE", fallback: "Failed to save")
     }
 
     // MARK: Photos

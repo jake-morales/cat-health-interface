@@ -46,7 +46,8 @@ struct PoopsView: View {
                         }
                     }
                 }
-                .task(id: catStore.selectedCatId) { await load() }
+                // Not selectedCatId: that is restored at launch, before the cats have loaded.
+                .task(id: catStore.selectedCat?.id) { await load() }
         }
     }
 
@@ -155,6 +156,9 @@ private struct PoopRow: View {
                 Text("Hardness: \(hardness?.label ?? "\(poop.hardness)")")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                if let notes = poop.notes {
+                    Text(notes).font(.footnote).lineLimit(2)
+                }
             }
             Spacer()
             if !poop.photoIds.isEmpty {

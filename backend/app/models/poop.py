@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Column, Integer, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, DateTime, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -15,6 +15,7 @@ class Poop(Base):
     owner_id = Column(UUID(as_uuid=True), nullable=False, index=True)  # who logged it; access is via the cat
     timestamp = Column(DateTime(timezone=True), nullable=False)
     hardness = Column(Integer, nullable=False)
+    notes = Column(Text, nullable=True)
 
     # Reference photos (0 to MAX_POOP_PHOTOS), oldest first. Changed through /poops/{id}/photos.
     photos = relationship(

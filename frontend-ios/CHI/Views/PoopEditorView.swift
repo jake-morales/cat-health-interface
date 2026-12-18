@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 /// Sheet for logging a new poop or editing one, including its reference photos (up to 5).
@@ -13,10 +12,9 @@ struct PoopEditorView: View {
 
     @State private var timestamp: Date
     @State private var hardness: Hardness?
+    @State private var notes: String
     @State private var keptPhotoIds: [String]
     @State private var pending: [PendingPhoto] = []
-    @State private var pickerItems: [PhotosPickerItem] = []
-    @State private var showCamera = false
     @State private var saving = false
     @State private var error: String?
     @State private var confirmDelete = false
@@ -30,11 +28,9 @@ struct PoopEditorView: View {
         self.onDelete = onDelete
         _timestamp = State(initialValue: poop?.timestamp ?? .now)
         _hardness = State(initialValue: poop.flatMap { Hardness(rawValue: $0.hardness) })
+        _notes = State(initialValue: poop?.notes ?? "")
         _keptPhotoIds = State(initialValue: poop?.photoIds ?? [])
     }
-
-    private var photoCount: Int { keptPhotoIds.count + pending.count }
-    private var remainingPhotos: Int { max(0, APIClient.maxPoopPhotos - photoCount) }
 
     var body: some View {
         NavigationStack {
@@ -62,55 +58,8 @@ struct PoopEditorView: View {
                     }
                 }
 
-                Section {
-                    if photoCount > 0 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(keptPhotoIds, id: \.self) { id in
-                                    PhotoThumbnail(photoId: id)
-                                        .overlay(alignment: .topTrailing) {
-                                            removeButton { keptPhotoIds.removeAll { $0 == id } }
-                                        }
-                                }
-                                ForEach(pending) { photo in
-                                    Group {
-                                        if let preview = photo.preview {
-                                            Image(uiImage: preview).resizable().scaledToFill()
-                                        } else {
-                                            Image(systemName: "photo").frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        }
-                                    }
-                                    .frame(width: 72, height: 72)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .overlay(alignment: .topTrailing) {
-                                        removeButton { pending.removeAll { $0.id == photo.id } }
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 6)
-                        }
-                    }
-                    PhotosPicker(
-                        selection: $pickerItems,
-                        maxSelectionCount: max(1, remainingPhotos),
-                        matching: .images
-                    ) {
-                        Label("Add photos", systemImage: "photo.badge.plus")
-                    }
-                    .disabled(remainingPhotos == 0)
-                    if CameraView.isAvailable {
-                        Button {
-                            showCamera = true
-                        } label: {
-                            Label("Take photo", systemImage: "camera")
-                        }
-                        .disabled(remainingPhotos == 0)
-                    }
-                } header: {
-                    Text("Photos")
-                } footer: {
-                    Text("Up to \(APIClient.maxPoopPhotos) reference photos.")
-                }
+                LogNotesSection(notes: $notes)
+                LogPhotosSection(keptPhotoIds: $keptPhotoIds, pending: $pending, error: $error)
 
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
@@ -138,42 +87,12 @@ struct PoopEditorView: View {
                 }
             }
             .interactiveDismissDisabled(saving)
-            .onChange(of: pickerItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task {
-                    let loaded = await PendingPhoto.load(items)
-                    pending.append(contentsOf: loaded.prefix(remainingPhotos))
-                    if loaded.count < items.count { error = "Some photos couldn't be read" }
-                    pickerItems = []
-                }
-            }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraView { data in
-                    guard remainingPhotos > 0 else { return }
-                    if let upload = APIClient.prepareUpload(data) {
-                        pending.append(PendingPhoto(data: upload, preview: UIImage(data: data)))
-                    } else {
-                        error = "That photo couldn't be read"
-                    }
-                }
-            }
             .confirmationDialog("Delete this poop log?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await deletePoop() } }
             } message: {
                 Text("Its photos are deleted too.")
             }
         }
-    }
-
-    private func removeButton(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "xmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .black.opacity(0.6))
-                .font(.title3)
-        }
-        .buttonStyle(.plain)
-        .padding(3)
     }
 
     private func save() async {
@@ -185,9 +104,9 @@ struct PoopEditorView: View {
         var saved: Poop
         do {
             if let id = poop?.id ?? createdId {
-                saved = try await api.updatePoop(id: id, timestamp: timestamp, hardness: hardness.rawValue)
+                saved = try await api.updatePoop(id: id, timestamp: timestamp, hardness: hardness.rawValue, notes: notes)
             } else {
-                saved = try await api.createPoop(catId: catId, timestamp: timestamp, hardness: hardness.rawValue)
+                saved = try await api.createPoop(catId: catId, timestamp: timestamp, hardness: hardness.rawValue, notes: notes)
                 createdId = saved.id
             }
         } catch {

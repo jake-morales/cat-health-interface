@@ -17,10 +17,10 @@ class Cat(Base):
     age = Column(Integer, nullable=True)
     birthday = Column(Date, nullable=True)
 
-    # The cat's profile photo: its photo row with no poop_id. Changed through /cats/{id}/photo.
+    # The cat's profile photo: its photo row with no poop_id or vomit_id. Changed through /cats/{id}/photo.
     profile_photo = relationship(
         "Photo",
-        primaryjoin="and_(Cat.id == Photo.cat_id, Photo.poop_id.is_(None))",
+        primaryjoin="and_(Cat.id == Photo.cat_id, Photo.poop_id.is_(None), Photo.vomit_id.is_(None))",
         uselist=False,
         viewonly=True,
         lazy="selectin",

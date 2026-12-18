@@ -137,6 +137,7 @@ def add_photo(
     owner_id: uuid.UUID,
     cat_id: uuid.UUID,
     poop_id: uuid.UUID | None = None,
+    vomit_id: uuid.UUID | None = None,
 ) -> Photo:
     """Write the file to disk and add its row to the session (the caller commits).
     If the commit fails, the caller must delete the file with delete_photo_file."""
@@ -153,6 +154,7 @@ def add_photo(
         owner_id=owner_id,
         cat_id=cat_id,
         poop_id=poop_id,
+        vomit_id=vomit_id,
         filename=filename,
         content_type=image.content_type,
     )
