@@ -78,13 +78,30 @@ final class APIClient {
         try await sendNoContent("cats/\(id)", method: "DELETE", fallback: "Failed to delete cat")
     }
 
-    /// Sets or replaces the profile photo. The avatar shows the centre of the photo (no crop).
-    func setCatPhoto(catId: String, image: Data) async throws -> Cat {
+    /// Sets or replaces the profile photo. The whole photo is stored; `crop` is the area shown in
+    /// the avatar (nil shows the centre).
+    func setCatPhoto(catId: String, image: Data, crop: PhotoCrop?) async throws -> Cat {
         var form = MultipartForm()
+        if let crop {
+            form.addField(name: "crop_x", value: "\(crop.x)")
+            form.addField(name: "crop_y", value: "\(crop.y)")
+            form.addField(name: "crop_width", value: "\(crop.width)")
+            form.addField(name: "crop_height", value: "\(crop.height)")
+        }
         form.addFile(name: "file", data: image)
         return try await send(
             "cats/\(catId)/photo", method: "PUT", body: form.finish(),
             contentType: form.contentType, fallback: "Failed to upload photo"
+        )
+    }
+
+    /// Changes which area of the stored profile photo the avatar shows. Fails if `photoId` is no
+    /// longer the cat's photo (another parent may have replaced it).
+    func updateCatPhotoCrop(catId: String, photoId: String, crop: PhotoCrop) async throws -> Cat {
+        struct Body: Encodable { let photo_id: String; let crop: PhotoCrop }
+        return try await send(
+            "cats/\(catId)/photo", method: "PATCH", json: Body(photo_id: photoId, crop: crop),
+            fallback: "Failed to adjust photo"
         )
     }
 
@@ -354,6 +371,12 @@ struct MultipartForm {
         body.append(Data("Content-Type: application/octet-stream\r\n\r\n".utf8))
         body.append(data)
         body.append(Data("\r\n".utf8))
+    }
+
+    mutating func addField(name: String, value: String) {
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8))
+        body.append(Data("\(value)\r\n".utf8))
     }
 
     func finish() -> Data {

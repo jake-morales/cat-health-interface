@@ -43,6 +43,12 @@ class PhotoCrop(BaseModel):
     height: float
 
 
+class CatPhotoUpdate(BaseModel):
+    # The photo the crop was made for, so it isn't applied to one another parent has since set.
+    photo_id: uuid.UUID
+    crop: PhotoCrop
+
+
 class CatRead(CatCreate):
     id: uuid.UUID
     photo_id: uuid.UUID | None = None
@@ -150,6 +156,27 @@ def set_cat_photo(
         raise
     if old_filename:
         delete_photo_file(old_filename)
+    db.refresh(cat)
+    return cat
+
+
+@router.patch("/{cat_id}/photo", response_model=CatRead)
+def update_cat_photo(
+    cat_id: uuid.UUID,
+    body: CatPhotoUpdate,
+    current_user: uuid.UUID = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Change the area of the stored profile photo shown in the avatar."""
+    crop = _validate_crop(body.crop.x, body.crop.y, body.crop.width, body.crop.height)
+    cat = get_member_cat(cat_id, current_user, db)
+    photo = cat.profile_photo
+    if photo is None or photo.id != body.photo_id:
+        raise HTTPException(
+            status_code=409, detail="This cat's photo has changed since you opened it. Close this and try again."
+        )
+    photo.crop_x, photo.crop_y, photo.crop_width, photo.crop_height = crop
+    db.commit()
     db.refresh(cat)
     return cat
 

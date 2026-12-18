@@ -36,13 +36,21 @@ struct AuthedImage<Content: View>: View {
         image = nil
         failed = false
         do {
-            let data = try await api.photoData(id: photoId)
-            guard let decoded = UIImage(data: data) else { throw APIError.network }
-            ImageCache.shared.set(decoded, for: photoId)
-            image = decoded
+            image = try await api.photoImage(id: photoId)
         } catch {
             failed = true
         }
+    }
+}
+
+extension APIClient {
+    /// A stored photo, from the cache if it was loaded before.
+    func photoImage(id: String) async throws -> UIImage {
+        if let cached = ImageCache.shared.image(for: id) { return cached }
+        let data = try await photoData(id: id)
+        guard let decoded = UIImage(data: data) else { throw APIError.network }
+        ImageCache.shared.set(decoded, for: id)
+        return decoded
     }
 }
 
@@ -50,12 +58,14 @@ struct AuthedImage<Content: View>: View {
 struct CatAvatar: View {
     let cat: Cat?
     var size: CGFloat = 36
+    /// Framing to show instead of the saved one.
+    var crop: PhotoCrop?
 
     var body: some View {
         Group {
             if let cat, let photoId = cat.photoId {
                 AuthedImage(photoId: photoId) { image in
-                    CroppedImage(image: image, crop: cat.photoCrop, size: size)
+                    CroppedImage(image: image, crop: crop ?? cat.photoCrop, size: size)
                 }
             } else {
                 ZStack {
@@ -88,6 +98,8 @@ struct CroppedImage: View {
                 .offset(x: -crop.x / 100 * width, y: -crop.y / 100 * height)
                 .frame(width: size, height: size, alignment: .topLeading)
                 .clipped()
+                // Clipping doesn't limit touches: without this the hidden part would catch taps.
+                .contentShape(Rectangle())
         } else {
             Image(uiImage: image)
                 .resizable()
@@ -145,6 +157,8 @@ struct PendingPhoto: Identifiable {
     let id = UUID()
     let data: Data
     let preview: UIImage?
+    /// Profile photos only: the area to show in the avatar.
+    var crop: PhotoCrop?
 
     /// Loads picker items, skipping any that can't be read.
     static func load(_ items: [PhotosPickerItem]) async -> [PendingPhoto] {
