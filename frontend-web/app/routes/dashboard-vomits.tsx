@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
 import { useCats } from "~/lib/cat-context";
+import { CatField } from "~/components/cat-field";
 import { LogPhotoPicker, LogPhotoStrip } from "~/components/log-photos";
 import { NotesField, NotesText } from "~/components/notes-field";
 import { VomitCalendar } from "~/components/vomit-calendar";
@@ -203,13 +204,16 @@ function VomitRow({
 
 export default function DashboardVomits() {
   const navigate = useNavigate();
-  const { selectedCat } = useCats();
+  const { cats, selectedCat, setSelectedCat } = useCats();
 
   const [vomits, setVomits] = useState<Vomit[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
+  // The cat picked in the form; null means the selected cat.
+  const [pickedCatId, setPickedCatId] = useState<string | null>(null);
+  const formCat = cats.find((c) => c.id === pickedCatId) ?? selectedCat;
   const [timestamp, setTimestamp] = useState(() => toLocalDatetimeValue(new Date()));
   const [notes, setNotes] = useState("");
   const [newFiles, setNewFiles] = useState<File[]>([]);
@@ -248,9 +252,14 @@ export default function DashboardVomits() {
     fetchVomits();
   }, [fetchVomits]);
 
+  // Selecting another cat resets the form's choice to it.
+  useEffect(() => {
+    setPickedCatId(null);
+  }, [selectedCat?.id]);
+
   async function handleAddVomit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedCat) return;
+    if (!formCat) return;
     setFormError(null);
     setSubmitting(true);
 
@@ -262,7 +271,7 @@ export default function DashboardVomits() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          cat_id: selectedCat.id,
+          cat_id: formCat.id,
           timestamp: new Date(timestamp).toISOString(),
           notes,
         }),
@@ -289,7 +298,13 @@ export default function DashboardVomits() {
           photoError = `Vomit logged, but the photos weren't uploaded: ${failureReason(err)}. You can add them with Edit.`;
         }
       }
-      setVomits((prev) => [newVomit, ...prev].sort(newestFirst));
+      if (newVomit.cat_id === currentCatId.current) {
+        setVomits((prev) => [newVomit, ...prev].sort(newestFirst));
+      } else {
+        // Show the cat it was logged for; its list is fetched, including this log.
+        setSelectedCat(newVomit.cat_id);
+      }
+      setPickedCatId(null);
       setTimestamp(toLocalDatetimeValue(new Date()));
       setNotes("");
       setNewFiles([]);
@@ -307,7 +322,7 @@ export default function DashboardVomits() {
     }
   }
 
-  if (!selectedCat) {
+  if (!selectedCat || !formCat) {
     return (
       <div className="flex flex-col items-center justify-center h-full min-h-64 text-center">
         <div className="text-5xl mb-3">🐾</div>
@@ -326,6 +341,7 @@ export default function DashboardVomits() {
         <button
           onClick={() => {
             if (!showForm) setTimestamp(toLocalDatetimeValue(new Date()));
+            setPickedCatId(null);
             setShowForm(!showForm);
           }}
           className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors"
@@ -338,6 +354,7 @@ export default function DashboardVomits() {
         <div className="bg-white border border-gray-200 rounded-2xl p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Log a vomit</h2>
           <form onSubmit={handleAddVomit} className="space-y-4">
+            <CatField value={formCat.id} onChange={setPickedCatId} />
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 When <span className="text-red-500">*</span>

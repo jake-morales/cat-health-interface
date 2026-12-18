@@ -1,6 +1,23 @@
 import PhotosUI
 import SwiftUI
 
+/// Which cat a new log is for. Hidden when there's only one to choose from.
+struct LogCatPicker: View {
+    @Binding var catId: String
+
+    @Environment(CatStore.self) private var catStore
+
+    var body: some View {
+        if catStore.cats.count > 1 {
+            Picker("Cat", selection: $catId) {
+                ForEach(catStore.cats) { cat in
+                    Text(cat.name).tag(cat.id)
+                }
+            }
+        }
+    }
+}
+
 /// Optional notes, in the poop and vomit editors.
 struct LogNotesSection: View {
     @Binding var notes: String

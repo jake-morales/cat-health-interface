@@ -39,7 +39,7 @@ struct PoopsView: View {
                 .sheet(item: $editing) { target in
                     switch target {
                     case .new(let catId):
-                        PoopEditorView(catId: catId, poop: nil) { saved in upsert(saved) } onDelete: { _ in }
+                        PoopEditorView(catId: catId, poop: nil) { saved in showNew(saved) } onDelete: { _ in }
                     case .existing(let poop):
                         PoopEditorView(catId: poop.catId, poop: poop) { saved in upsert(saved) } onDelete: { id in
                             poops.removeAll { $0.id == id }
@@ -121,6 +121,16 @@ struct PoopsView: View {
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// Shows a new log, switching to its cat if another one was picked in the editor.
+    private func showNew(_ poop: Poop) {
+        if poop.catId == catStore.selectedCatId {
+            upsert(poop)
+        } else {
+            // Changing the selection loads that cat's list, including this log.
+            catStore.selectedCatId = poop.catId
         }
     }
 

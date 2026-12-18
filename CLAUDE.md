@@ -62,6 +62,7 @@ The web and iOS frontends implement the same features independently (duplicated 
 - `lib/cat-context.tsx` — `CatProvider`/`useCats()` fetches the user's cats and tracks the selected cat (persisted via `lib/selected-cat.ts`); on 401 it clears auth and redirects to login.
 - `lib/cat-context.tsx` also loads the user's pending received invites (`receivedInvites`), used for the red count badge on the sidebar's Settings link. Sharing UI: `components/cat-sharing.tsx` (Managed by + the cat's Invites, in the cat edit form in Settings), `components/received-invites.tsx`, API calls in `lib/sharing.ts`.
 - Poop and vomit pages share `lib/logs.ts`, `components/log-photos.tsx` and `components/notes-field.tsx`.
+- New poop and vomit logs have a cat picker (`components/cat-field.tsx`; `LogCatPicker` on iOS), defaulting to the selected cat and hidden when there's only one. Saving for another cat makes it the selected cat. Editing a log can't change its cat.
 - Pages call `fetch(`${API_BASE}/...`)` directly with a `Bearer` header.
 
 `API_BASE` is hard-coded to `http://localhost:8000`; change it in `lib/auth.ts` when pointing at a different backend.

@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Sheet for logging a new poop or editing one, including its reference photos (up to 5).
 struct PoopEditorView: View {
-    let catId: String
     let poop: Poop?
     let onSave: (Poop) -> Void
     let onDelete: (String) -> Void
@@ -10,6 +9,8 @@ struct PoopEditorView: View {
     @Environment(APIClient.self) private var api
     @Environment(\.dismiss) private var dismiss
 
+    /// The cat a new log is for; starts as the selected cat.
+    @State private var catId: String
     @State private var timestamp: Date
     @State private var hardness: Hardness?
     @State private var notes: String
@@ -22,10 +23,10 @@ struct PoopEditorView: View {
     @State private var createdId: String?
 
     init(catId: String, poop: Poop?, onSave: @escaping (Poop) -> Void, onDelete: @escaping (String) -> Void) {
-        self.catId = catId
         self.poop = poop
         self.onSave = onSave
         self.onDelete = onDelete
+        _catId = State(initialValue: catId)
         _timestamp = State(initialValue: poop?.timestamp ?? .now)
         _hardness = State(initialValue: poop.flatMap { Hardness(rawValue: $0.hardness) })
         _notes = State(initialValue: poop?.notes ?? "")
@@ -36,6 +37,11 @@ struct PoopEditorView: View {
         NavigationStack {
             Form {
                 Section {
+                    if poop == nil {
+                        LogCatPicker(catId: $catId)
+                            // Already logged for this cat if only the photos are being retried.
+                            .disabled(saving || createdId != nil)
+                    }
                     DatePicker("Time", selection: $timestamp, in: ...Date.now.addingTimeInterval(3600))
                 }
 

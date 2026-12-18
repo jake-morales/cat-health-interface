@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Sheet for logging a new vomit or editing one, including its reference photos (up to 5).
 struct VomitEditorView: View {
-    let catId: String
     let vomit: Vomit?
     let onSave: (Vomit) -> Void
     let onDelete: (String) -> Void
@@ -10,6 +9,8 @@ struct VomitEditorView: View {
     @Environment(APIClient.self) private var api
     @Environment(\.dismiss) private var dismiss
 
+    /// The cat a new log is for; starts as the selected cat.
+    @State private var catId: String
     @State private var timestamp: Date
     @State private var notes: String
     @State private var keptPhotoIds: [String]
@@ -21,10 +22,10 @@ struct VomitEditorView: View {
     @State private var createdId: String?
 
     init(catId: String, vomit: Vomit?, onSave: @escaping (Vomit) -> Void, onDelete: @escaping (String) -> Void) {
-        self.catId = catId
         self.vomit = vomit
         self.onSave = onSave
         self.onDelete = onDelete
+        _catId = State(initialValue: catId)
         _timestamp = State(initialValue: vomit?.timestamp ?? .now)
         _notes = State(initialValue: vomit?.notes ?? "")
         _keptPhotoIds = State(initialValue: vomit?.photoIds ?? [])
@@ -34,6 +35,11 @@ struct VomitEditorView: View {
         NavigationStack {
             Form {
                 Section {
+                    if vomit == nil {
+                        LogCatPicker(catId: $catId)
+                            // Already logged for this cat if only the photos are being retried.
+                            .disabled(saving || createdId != nil)
+                    }
                     DatePicker("Time", selection: $timestamp, in: ...Date.now.addingTimeInterval(3600))
                 }
 
