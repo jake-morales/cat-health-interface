@@ -4,7 +4,11 @@ import { API_BASE, getToken } from "~/lib/auth";
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const HEIC_TYPES = ["image/heic", "image/heif"];
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
-export const MAX_POOP_PHOTOS = 5;
+/** Most photos one poop or vomit log can have. */
+export const MAX_LOG_PHOTOS = 5;
+
+/** The kinds of log that can have photos, named as in the API's paths. */
+export type LogKind = "poops" | "vomits";
 
 /** Square area of a photo shown in the avatar circle, as percentages (0-100) of its width/height. */
 export interface PhotoCrop {
@@ -104,14 +108,14 @@ export function deleteCatPhoto(catId: string): Promise<Response> {
   return fetch(`${API_BASE}/cats/${catId}/photo`, { method: "DELETE", headers: authHeader() });
 }
 
-export function uploadPoopPhotos(poopId: string, files: File[]): Promise<Response> {
+export function uploadLogPhotos(kind: LogKind, logId: string, files: File[]): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", file);
-  return fetch(`${API_BASE}/poops/${poopId}/photos`, { method: "POST", headers: authHeader(), body: form });
+  return fetch(`${API_BASE}/${kind}/${logId}/photos`, { method: "POST", headers: authHeader(), body: form });
 }
 
-export function deletePoopPhoto(poopId: string, photoId: string): Promise<Response> {
-  return fetch(`${API_BASE}/poops/${poopId}/photos/${photoId}`, { method: "DELETE", headers: authHeader() });
+export function deleteLogPhoto(kind: LogKind, logId: string, photoId: string): Promise<Response> {
+  return fetch(`${API_BASE}/${kind}/${logId}/photos/${photoId}`, { method: "DELETE", headers: authHeader() });
 }
 
 /**

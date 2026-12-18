@@ -85,7 +85,7 @@ struct CatsView: View {
             ) { cat in
                 Button("Delete", role: .destructive) { Task { await delete(cat) } }
             } message: { _ in
-                Text("All of this cat's poop logs and photos are deleted too, for every parent who manages it. This can't be undone. To stop managing a shared cat, open it and choose Leave instead.")
+                Text("All of this cat's poop and vomit logs and photos are deleted too, for every parent who manages it. This can't be undone. To stop managing a shared cat, open it and choose Leave instead.")
             }
         }
     }

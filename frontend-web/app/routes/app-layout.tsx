@@ -139,6 +139,10 @@ function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
           <span>💩</span>
           {open && <span>Poops</span>}
         </NavLink>
+        <NavLink to="/dashboard/vomits" className={navLinkClass} title={!open ? "Vomits" : undefined}>
+          <span>🤮</span>
+          {open && <span>Vomits</span>}
+        </NavLink>
       </nav>
 
       {/* Bottom actions */}

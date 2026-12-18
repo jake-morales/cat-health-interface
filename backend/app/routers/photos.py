@@ -19,7 +19,7 @@ def get_photo_file(
     current_user: uuid.UUID = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Serve a cat profile photo or poop log photo. Uploads go through /cats and /poops."""
+    """Serve a cat profile photo or poop/vomit log photo. Uploads go through /cats, /poops and /vomits."""
     photo = db.query(Photo).filter(Photo.id == photo_id, Photo.cat_id.in_(member_cat_ids(current_user))).first()
     if photo is None:
         raise HTTPException(status_code=404, detail="Photo not found")

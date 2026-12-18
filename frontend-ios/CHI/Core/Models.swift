@@ -45,10 +45,11 @@ struct Poop: Codable, Identifiable, Hashable {
     var catId: String
     var timestamp: Date
     var hardness: Int
+    var notes: String?
     var photoIds: [String]
 
     enum CodingKeys: String, CodingKey {
-        case id, timestamp, hardness
+        case id, timestamp, hardness, notes
         case catId = "cat_id"
         case photoIds = "photo_ids"
     }
@@ -59,7 +60,22 @@ struct Poop: Codable, Identifiable, Hashable {
         catId = try c.decode(String.self, forKey: .catId)
         timestamp = try c.decode(Date.self, forKey: .timestamp)
         hardness = try c.decode(Int.self, forKey: .hardness)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
         photoIds = try c.decodeIfPresent([String].self, forKey: .photoIds) ?? []
+    }
+}
+
+struct Vomit: Decodable, Identifiable, Hashable {
+    let id: String
+    var catId: String
+    var timestamp: Date
+    var notes: String?
+    var photoIds: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case id, timestamp, notes
+        case catId = "cat_id"
+        case photoIds = "photo_ids"
     }
 }
 

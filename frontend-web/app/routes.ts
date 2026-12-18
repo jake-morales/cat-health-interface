@@ -7,6 +7,7 @@ export default [
   layout("routes/app-layout.tsx", [
     route("dashboard", "routes/dashboard-home.tsx"),
     route("dashboard/poops", "routes/dashboard-poops.tsx"),
+    route("dashboard/vomits", "routes/dashboard-vomits.tsx"),
     route("dashboard/cats", "routes/dashboard-cats.tsx"),
     route("dashboard/settings", "routes/dashboard-settings.tsx"),
   ]),

@@ -3,7 +3,7 @@ import { FilePreview } from "~/components/file-preview";
 import { PhotoLightbox } from "~/components/photo-lightbox";
 import {
   IMAGE_INPUT_ACCEPT,
-  MAX_POOP_PHOTOS,
+  MAX_LOG_PHOTOS,
   useAuthedImage,
   validateImageFile,
 } from "~/lib/photos";
@@ -33,8 +33,8 @@ function RemoveButton({ onClick, label }: { onClick: () => void; label: string }
   );
 }
 
-/** Read-only row of a poop log's photos; clicking one opens the viewer. */
-export function PoopPhotoStrip({ photoIds }: { photoIds: string[] }) {
+/** Read-only row of a log's photos; clicking one opens the viewer. */
+export function LogPhotoStrip({ photoIds }: { photoIds: string[] }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   if (photoIds.length === 0) return null;
 
@@ -55,10 +55,10 @@ export function PoopPhotoStrip({ photoIds }: { photoIds: string[] }) {
 }
 
 /**
- * Photo editor for the poop log forms: saved photos the user can remove, plus newly picked
- * files that haven't been uploaded yet. Up to MAX_POOP_PHOTOS in total.
+ * Photo editor for the log forms: saved photos the user can remove, plus newly picked
+ * files that haven't been uploaded yet. Up to MAX_LOG_PHOTOS in total.
  */
-export function PoopPhotoPicker({
+export function LogPhotoPicker({
   savedIds,
   onRemoveSaved,
   files,
@@ -72,7 +72,7 @@ export function PoopPhotoPicker({
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const total = savedIds.length + files.length;
-  const remaining = MAX_POOP_PHOTOS - total;
+  const remaining = MAX_LOG_PHOTOS - total;
 
   function handlePick(list: FileList | null) {
     const picked = Array.from(list ?? []);
@@ -86,7 +86,7 @@ export function PoopPhotoPicker({
       return !problem;
     });
     if (valid.length > remaining) {
-      problems.push(`A log can have at most ${MAX_POOP_PHOTOS} photos, so only the first ${remaining} were added.`);
+      problems.push(`A log can have at most ${MAX_LOG_PHOTOS} photos, so only the first ${remaining} were added.`);
     }
     setError(problems.length ? problems.join(" ") : null);
     onFilesChange([...files, ...valid.slice(0, remaining)]);

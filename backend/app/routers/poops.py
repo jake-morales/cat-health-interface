@@ -9,6 +9,7 @@ from app.access import get_member_cat, member_cat_ids
 from app.db.database import get_db
 from app.models.photo import Photo
 from app.models.poop import Poop
+from app.notes import Notes
 from app.routers.auth import get_current_user
 from app.storage import add_photo, delete_photo_file, read_image_upload
 
@@ -21,11 +22,13 @@ class PoopCreate(BaseModel):
     cat_id: uuid.UUID
     timestamp: datetime
     hardness: int
+    notes: Notes = None
 
 
 class PoopUpdate(BaseModel):
     timestamp: datetime | None = None
     hardness: int | None = None
+    notes: Notes = None
 
 
 class PoopRead(PoopCreate):

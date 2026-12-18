@@ -2,30 +2,25 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { API_BASE, clearAuth, getToken } from "~/lib/auth";
 import { useCats } from "~/lib/cat-context";
-import { PoopPhotoPicker, PoopPhotoStrip } from "~/components/poop-photos";
-import { deletePoopPhoto, errorDetail, uploadPoopPhotos } from "~/lib/photos";
+import { LogPhotoPicker, LogPhotoStrip } from "~/components/log-photos";
+import { NotesField, NotesText } from "~/components/notes-field";
+import {
+  UnauthorizedError,
+  failureReason,
+  formatTimestamp,
+  newestFirst,
+  removePhoto,
+  toLocalDatetimeValue,
+  uploadPhotos,
+} from "~/lib/logs";
 
 interface Poop {
   id: string;
   cat_id: string;
   timestamp: string;
   hardness: number;
+  notes: string | null;
   photo_ids: string[];
-}
-
-class UnauthorizedError extends Error {}
-
-function failureReason(err: unknown): string {
-  // fetch() rejects with a TypeError when the server is unreachable.
-  return err instanceof Error && !(err instanceof TypeError) ? err.message : "could not connect to the server";
-}
-
-/** Uploads new photos for a poop log and returns the updated log. */
-async function uploadPhotos(poopId: string, files: File[]): Promise<Poop> {
-  const res = await uploadPoopPhotos(poopId, files);
-  if (res.status === 401) throw new UnauthorizedError();
-  if (!res.ok) throw new Error(await errorDetail(res, "Failed to upload photos"));
-  return res.json();
 }
 
 export function meta() {
@@ -51,20 +46,6 @@ const HARDNESS_OPTIONS = [
   { value: 6, label: "6 – Mushy" },
   { value: 7, label: "7 – Watery" },
 ];
-
-function formatTimestamp(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-function toLocalDatetimeValue(iso: string) {
-  // Convert ISO string to datetime-local input value (YYYY-MM-DDTHH:MM)
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 function HardnessPieChart({ poops }: { poops: Poop[] }) {
   const counts = HARDNESS_OPTIONS.map((o) => ({
@@ -134,14 +115,16 @@ function PoopRow({
   const [deleting, setDeleting] = useState(false);
   const [timestamp, setTimestamp] = useState("");
   const [hardness, setHardness] = useState("");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [keptPhotoIds, setKeptPhotoIds] = useState<string[]>([]);
   const [newFiles, setNewFiles] = useState<File[]>([]);
 
   function startEdit() {
-    setTimestamp(toLocalDatetimeValue(poop.timestamp));
+    setTimestamp(toLocalDatetimeValue(new Date(poop.timestamp)));
     setHardness(String(poop.hardness));
+    setNotes(poop.notes ?? "");
     setKeptPhotoIds(poop.photo_ids);
     setNewFiles([]);
     setError(null);
@@ -162,6 +145,7 @@ function PoopRow({
         body: JSON.stringify({
           timestamp: new Date(timestamp).toISOString(),
           hardness: parseInt(hardness, 10),
+          notes,
         }),
       });
       if (res.status === 401) {
@@ -177,14 +161,11 @@ function PoopRow({
       let latest: Poop = await res.json();
       try {
         for (const photoId of poop.photo_ids.filter((id) => !keptPhotoIds.includes(id))) {
-          const del = await deletePoopPhoto(poop.id, photoId);
-          if (del.status === 401) throw new UnauthorizedError();
-          // 404: already removed by an earlier, partly failed save.
-          if (!del.ok && del.status !== 404) throw new Error(await errorDetail(del, "Failed to remove a photo"));
+          await removePhoto("poops", poop.id, photoId);
           latest = { ...latest, photo_ids: latest.photo_ids.filter((id) => id !== photoId) };
         }
         if (newFiles.length > 0) {
-          latest = await uploadPhotos(poop.id, newFiles);
+          latest = await uploadPhotos<Poop>("poops", poop.id, newFiles);
           setNewFiles([]);
         }
       } catch (err) {
@@ -267,7 +248,8 @@ function PoopRow({
               ))}
             </select>
           </div>
-          <PoopPhotoPicker
+          <NotesField value={notes} onChange={setNotes} />
+          <LogPhotoPicker
             savedIds={keptPhotoIds}
             onRemoveSaved={(id) => setKeptPhotoIds((ids) => ids.filter((x) => x !== id))}
             files={newFiles}
@@ -298,12 +280,13 @@ function PoopRow({
   return (
     <li className="bg-white border border-gray-200 rounded-2xl px-5 py-4 flex items-start gap-4">
       <div className="text-3xl">💩</div>
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         <p className="font-semibold text-gray-900">{formatTimestamp(poop.timestamp)}</p>
         <p className="text-sm text-gray-500">
           Hardness: {poop.hardness} – {HARDNESS_OPTIONS.find((o) => o.value === poop.hardness)?.label.split("– ")[1] ?? "Unknown"}
         </p>
-        <PoopPhotoStrip photoIds={poop.photo_ids} />
+        <NotesText notes={poop.notes} />
+        <LogPhotoStrip photoIds={poop.photo_ids} />
       </div>
       <button
         onClick={startEdit}
@@ -330,8 +313,9 @@ export default function DashboardPoops() {
   const [loading, setLoading] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
-  const [timestamp, setTimestamp] = useState(() => new Date().toISOString().slice(0, 16));
+  const [timestamp, setTimestamp] = useState(() => toLocalDatetimeValue(new Date()));
   const [hardness, setHardness] = useState("");
+  const [notes, setNotes] = useState("");
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -379,6 +363,7 @@ export default function DashboardPoops() {
           cat_id: selectedCat.id,
           timestamp: new Date(timestamp).toISOString(),
           hardness: parseInt(hardness, 10),
+          notes,
         }),
       });
 
@@ -397,15 +382,16 @@ export default function DashboardPoops() {
       let photoError: string | null = null;
       if (newFiles.length > 0) {
         try {
-          newPoop = await uploadPhotos(newPoop.id, newFiles);
+          newPoop = await uploadPhotos<Poop>("poops", newPoop.id, newFiles);
         } catch (err) {
           if (err instanceof UnauthorizedError) throw err;
           photoError = `Poop logged, but the photos weren't uploaded: ${failureReason(err)}. You can add them with Edit.`;
         }
       }
       setPoops((prev) => [newPoop, ...prev]);
-      setTimestamp(new Date().toISOString().slice(0, 16));
+      setTimestamp(toLocalDatetimeValue(new Date()));
       setHardness("");
+      setNotes("");
       setNewFiles([]);
       if (photoError) setFormError(photoError);
       else setShowForm(false);
@@ -485,7 +471,8 @@ export default function DashboardPoops() {
                 ))}
               </select>
             </div>
-            <PoopPhotoPicker savedIds={[]} onRemoveSaved={() => {}} files={newFiles} onFilesChange={setNewFiles} />
+            <NotesField value={notes} onChange={setNotes} />
+            <LogPhotoPicker savedIds={[]} onRemoveSaved={() => {}} files={newFiles} onFilesChange={setNewFiles} />
             {formError && <p className="text-sm text-red-600">{formError}</p>}
             <button
               type="submit"
@@ -517,7 +504,7 @@ export default function DashboardPoops() {
                 setPoops((prev) =>
                   prev
                     .map((p) => (p.id === updated.id ? updated : p))
-                    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+                    .sort(newestFirst)
                 )
               }
               onDeleted={(id) => setPoops((prev) => prev.filter((p) => p.id !== id))}

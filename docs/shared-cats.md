@@ -1,7 +1,7 @@
 # Shared management of cats
 
 A cat in CHI can have more than one **parent**. Every parent of a cat manages it equally: they
-see and edit its details and profile photo, view and log poops, and add or delete photos. This
+see and edit its details and profile photo, view and log poops and vomits, and add or delete photos. This
 lets a household (partners, roommates, a pet sitter) keep one shared record for each cat instead
 of separate copies.
 
@@ -95,10 +95,10 @@ addresses.
 
 | Table | Purpose |
 | --- | --- |
-| `cat_members` | One row per (cat, user) who manages the cat. **This decides access**: every cat, poop and photo query filters on it (`app/access.py`). |
+| `cat_members` | One row per (cat, user) who manages the cat. **This decides access**: every query for a cat or its records filters on it (`app/access.py`). |
 | `cat_invites` | Invites: `cat_id`, `inviter_id`, `invitee_email`, `status` (`pending` / `declined`), timestamps. At most one pending invite per cat and email. Accepting deletes the invite and adds a `cat_members` row. |
 
-`owner_id` on `cats`, `poops` and `photos` now only records who created the row. It no longer
+`owner_id` on `cats`, `poops`, `vomits` and `photos` now only records who created the row. It no longer
 controls access.
 
 ### API
