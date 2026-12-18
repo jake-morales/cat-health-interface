@@ -111,7 +111,7 @@ def _validate_crop(*values: float | None) -> tuple[float, float, float, float] |
     if any(v is None for v in values):
         raise HTTPException(status_code=422, detail="Give all of crop_x, crop_y, crop_width and crop_height, or none")
     x, y, width, height = values  # type: ignore[misc]
-    tolerance = 0.01  # the browser's rounding
+    tolerance = 0.01  # client rounding
     if not (0 <= x <= 100 and 0 <= y <= 100 and 0 < width <= 100 and 0 < height <= 100) or (
         x + width > 100 + tolerance or y + height > 100 + tolerance
     ):

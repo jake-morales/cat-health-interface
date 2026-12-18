@@ -6,7 +6,7 @@
 
 ios
 
-The phone is the primary surface and should feel native. The mobile client is a native SwiftUI iOS app (`frontend-ios/`). Android is not supported in the near future; if it comes, it will be a separate native client in its own folder. The React web app (`frontend-web/`) is a secondary companion.
+The phone is the primary surface and should feel native. The only client is a native SwiftUI iOS app (`frontend-ios/`). Android is not supported in the near future; if it comes, it will be a separate native client in its own folder. There is no web app.
 
 ## Users
 
@@ -35,7 +35,7 @@ Built specifically for cats, not as a generic pet or human health tracker. Scale
 
 - **Accounts:** username/password signup and login; each owner sees only their own cats and records.
 - **Cats:** name, breed, age, birthday, and an optional profile photo with saved crop framing.
-- **Poop logs:** timestamp plus a 1–7 hardness scale (1 Separate hard lumps, 2 Lumpy sausage, 3 Cracked sausage, 4 Smooth sausage, 5 Soft blobs, 6 Mushy, 7 Watery), optional notes, and up to 5 reference photos per log. The web app shows a hardness breakdown chart.
+- **Poop logs:** timestamp plus a 1–7 hardness scale (1 Separate hard lumps, 2 Lumpy sausage, 3 Cracked sausage, 4 Smooth sausage, 5 Soft blobs, 6 Mushy, 7 Watery), optional notes, and up to 5 reference photos per log. The app shows a hardness breakdown.
 - **Vomit logs:** timestamp, optional notes, and up to 5 reference photos per log. A month calendar separates days with a vomit, days an owner confirmed had none, and days not recorded; unrecorded days are never assumed to be vomit-free.
 - **Planned:** feeding logs and weight tracking.
 - **Photos:** JPEG/PNG/GIF/WebP/HEIC up to 15 MB; metadata (including GPS) is stripped; files are served only to their authenticated owner.
@@ -45,7 +45,7 @@ Built specifically for cats, not as a generic pet or human health tracker. Scale
 
 ## Brand Commitments
 
-- Name: **CHI**, named after the founder's cat, Chi, and standing for Cat Health Interface. Use "CHI" in the UI; the web app's current "Cat Health" titles are outdated.
+- Name: **CHI**, named after the founder's cat, Chi, and standing for Cat Health Interface. Use "CHI" in the UI.
 - No logo or brand assets yet. The iOS app has no custom icon yet.
 
 ## Evidence on Hand

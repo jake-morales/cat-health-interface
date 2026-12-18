@@ -72,7 +72,7 @@ struct CatAvatar: View {
 }
 
 /// Fills a `size`×`size` square with the crop area of the image, or the centred image when
-/// there's no crop. Same maths as the web app's `CroppedImage`.
+/// there's no crop.
 struct CroppedImage: View {
     let image: UIImage
     let crop: PhotoCrop?

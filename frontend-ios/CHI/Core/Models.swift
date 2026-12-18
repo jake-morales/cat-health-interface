@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Square area of a cat's profile photo shown in its avatar, as percentages (0–100) of the
-/// stored image's width/height. Set by the web app's photo adjuster.
+/// stored image's width/height. Set in the former web app; this app only displays it.
 struct PhotoCrop: Codable, Hashable {
     var x: Double
     var y: Double

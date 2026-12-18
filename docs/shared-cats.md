@@ -10,16 +10,13 @@ declines from their own account.
 
 ## The flow
 
-The steps below are for the web app. The iOS app has the same screens, in slightly different
-places; see [On iOS](#on-ios).
-
 ### Parent 1: inviting someone
 
-1. Go to **Settings → Cats** and click **Edit** on the cat.
+1. In the **Cats** tab, tap the cat to open its edit sheet.
 2. Under the cat's details, **Managed by** lists everyone who manages the cat. You're marked
    "(you)".
-3. Click **+ Add parent**, enter the other parent's email and click **Send invite**.
-4. The page says **"Invite sent to …"**. It always says this, whether or not an account exists
+3. Tap **Add parent**, enter the other parent's email and tap **Send invite**.
+4. The sheet says **"Invite sent to …"**. It always says this, whether or not an account exists
    for that email (see [Privacy](#privacy-no-account-enumeration)).
 5. The invite appears in the cat's **Invites** section, below Managed by, with its status:
    - **Pending**: not answered yet. **Revoke** withdraws it.
@@ -27,13 +24,16 @@ places; see [On iOS](#on-ios).
 
    Once accepted, the invite leaves this list and the person appears under **Managed by**.
 
+These changes apply right away, not when you tap Save.
+
 Invites are per cat, not per inviter: every parent of the cat sees all of its invites, with who
 sent each one, and any of them can revoke or dismiss them.
 
 ### Parent 2: answering an invite
 
-1. A red badge with the number of pending invites appears on **Settings** in the sidebar.
-2. In **Settings → Cats**, the **Invites** box shows each invite, for example
+1. A red badge with the number of pending invites appears on the **Cats** tab. The app
+   checks for new invites whenever it comes to the foreground, and on pull to refresh.
+2. The **Invites** section at the top of the Cats tab shows each invite, for example
    *"parent1@example.com invited you to help manage Mochi."*, and the same red count.
 3. **Accept** adds the cat to your cats right away. **Decline** removes the invite from your
    list. The inviting parents see it as *Declined*.
@@ -63,18 +63,6 @@ stateDiagram-v2
     Declined --> Pending: a parent invites the same email again
     Member --> [*]: removed by a parent, or leaves
 ```
-
-### On iOS
-
-- **Inviting and managing parents:** in the **Cats** tab, tap a cat. Its edit sheet has the
-  same **Managed by** section (with **Add parent**, **Remove** and **Leave**) and the same
-  **Invites** section (Pending / Declined, with **Revoke** / **Dismiss**). These apply right away,
-  not when you tap Save.
-- **Answering invites:** the **Cats** tab shows a red badge with the number of pending invites,
-  and an **Invites** section at the top of its list with **Accept** and **Decline**. The app checks
-  for new invites whenever it comes to the foreground, and on pull to refresh.
-
-The iOS app has no Cats area inside Settings; its Cats tab plays that role.
 
 ## Privacy: no account enumeration
 
@@ -122,10 +110,6 @@ for a cat that doesn't exist.
 - Backend: `backend/app/models/cat_member.py`, `backend/app/models/cat_invite.py`,
   `backend/app/access.py`, the sharing endpoints at the end of `backend/app/routers/cats.py`,
   and `backend/app/routers/invites.py`.
-- Web: `frontend-web/app/lib/sharing.ts` (API calls), `components/cat-sharing.tsx` (Managed by
-  and the cat's Invites, in the cat's edit form), `components/received-invites.tsx` (the invitee's
-  Invites box and the red count badge). The received invites are loaded in `lib/cat-context.tsx`
-  so the sidebar can show the badge.
 - iOS: `frontend-ios/CHI/Views/SharingViews.swift` (`CatSharingSections` in the cat editor
   sheet, `ReceivedInvitesSection` at the top of the Cats tab), API calls in `Core/APIClient.swift`
   (the Sharing section), and `CatStore.receivedInvites` for the tab badge.
