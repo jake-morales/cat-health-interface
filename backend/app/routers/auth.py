@@ -99,11 +99,3 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         )
     token = create_access_token(subject=str(user.id))
     return {"access_token": token, "token_type": "bearer", "user_id": str(user.id)}
-
-
-@router.get("/me")
-def read_me(current_user: uuid.UUID = Depends(get_current_user), db: Session = Depends(get_db)):
-    user = db.get(User, current_user)
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-    return {"user_id": str(user.id), "email": user.email}

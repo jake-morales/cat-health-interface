@@ -141,11 +141,24 @@ struct CatEditorView: View {
     @State private var birthday: Date
     @State private var photoItem: PhotosPickerItem?
     @State private var newPhoto: PendingPhoto?
+    /// New framing for the stored photo, not saved yet.
+    @State private var adjustedCrop: PhotoCrop?
+    @State private var cropping: CropTarget?
+    @State private var loadingStoredPhoto = false
     @State private var removePhoto = false
     @State private var saving = false
     @State private var error: String?
     /// Set once a new cat is created, so retrying after a photo failure doesn't add it twice.
     @State private var createdId: String?
+
+    /// A photo open in the crop screen.
+    private struct CropTarget: Identifiable {
+        let id = UUID()
+        let image: UIImage
+        let crop: PhotoCrop?
+        /// The picked photo being framed; nil when it's the stored one.
+        let photo: PendingPhoto?
+    }
 
     init(cat: Cat?) {
         self.cat = cat
@@ -169,8 +182,12 @@ struct CatEditorView: View {
                                 Text(hasStoredPhoto || newPhoto != nil ? "Change photo" : "Add photo")
                             }
                             if hasStoredPhoto || newPhoto != nil {
+                                Button("Adjust") { Task { await adjustPhoto() } }
+                                    .disabled(loadingStoredPhoto)
+                                    .accessibilityLabel("Adjust photo")
                                 Button("Remove", role: .destructive) {
                                     newPhoto = nil
+                                    adjustedCrop = nil
                                     removePhoto = true
                                 }
                             }
@@ -224,13 +241,25 @@ struct CatEditorView: View {
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task {
-                    if let photo = await PendingPhoto.load([item]).first {
-                        newPhoto = photo
-                        removePhoto = false
+                    if let photo = await PendingPhoto.load([item]).first, let image = photo.preview {
+                        error = nil
+                        // Only used once its framing is confirmed; cancelling discards it.
+                        cropping = CropTarget(image: image, crop: nil, photo: photo)
                     } else {
                         error = "That photo couldn't be read"
                     }
                     photoItem = nil
+                }
+            }
+            .fullScreenCover(item: $cropping) { target in
+                PhotoCropView(image: target.image, initialCrop: target.crop) { crop in
+                    if var photo = target.photo {
+                        photo.crop = crop
+                        newPhoto = photo
+                        removePhoto = false
+                    } else {
+                        adjustedCrop = crop
+                    }
                 }
             }
         }
@@ -239,16 +268,30 @@ struct CatEditorView: View {
     @ViewBuilder
     private var avatar: some View {
         let size: CGFloat = 96
-        if let preview = newPhoto?.preview {
-            Image(uiImage: preview)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
+        if let newPhoto, let preview = newPhoto.preview {
+            CroppedImage(image: preview, crop: newPhoto.crop, size: size)
                 .clipShape(Circle())
         } else if hasStoredPhoto {
-            CatAvatar(cat: cat, size: size)
+            CatAvatar(cat: cat, size: size, crop: adjustedCrop)
         } else {
             CatAvatar(cat: Cat(id: "", name: name.isEmpty ? "?" : name), size: size)
+        }
+    }
+
+    /// Opens the crop screen for the photo currently shown in the editor.
+    private func adjustPhoto() async {
+        if let newPhoto, let preview = newPhoto.preview {
+            cropping = CropTarget(image: preview, crop: newPhoto.crop, photo: newPhoto)
+        } else if hasStoredPhoto, let cat, let photoId = cat.photoId {
+            loadingStoredPhoto = true
+            defer { loadingStoredPhoto = false }
+            do {
+                let image = try await api.photoImage(id: photoId)
+                error = nil
+                cropping = CropTarget(image: image, crop: adjustedCrop ?? cat.photoCrop, photo: nil)
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 
@@ -285,9 +328,11 @@ struct CatEditorView: View {
                 if catStore.selectedCat == nil { catStore.selectedCatId = saved.id }
             }
             if let newPhoto {
-                _ = try await api.setCatPhoto(catId: saved.id, image: newPhoto.data)
+                _ = try await api.setCatPhoto(catId: saved.id, image: newPhoto.data, crop: newPhoto.crop)
             } else if removePhoto, saved.photoId != nil {
                 try await api.deleteCatPhoto(catId: saved.id)
+            } else if let adjustedCrop, let photoId = cat?.photoId {
+                _ = try await api.updateCatPhotoCrop(catId: saved.id, photoId: photoId, crop: adjustedCrop)
             }
             await catStore.refresh()
             dismiss()

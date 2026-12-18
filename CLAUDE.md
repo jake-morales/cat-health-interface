@@ -4,10 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop and vomit logs; feedings and weight are planned). Monorepo with three independent projects, each with its own toolchain and no shared code:
+Cat Health Interface (CHI): an app for owners to log their cats' habits (currently poop and vomit logs; feedings and weight are planned). iOS only: there is no web app. Monorepo with two independent projects, each with its own toolchain and no shared code:
 
 - `backend/` — Python 3.12 FastAPI + SQLAlchemy on PostgreSQL, managed with `uv`. Self-hosted on a single home server alongside Postgres.
-- `frontend-web/` — React 19 + React Router v7 (SPA mode, `ssr: false`) + Tailwind v4, managed with `bun`.
 - `frontend-ios/` — native SwiftUI iOS app (Xcode project `CHI.xcodeproj`, iOS 17+, no third-party dependencies); see `frontend-ios/README.md` for running it on a phone.
 
 There is no test suite in any project.
@@ -25,14 +24,6 @@ ENV=local uv run fastapi dev main.py      # http://127.0.0.1:8000, docs at /docs
 ```
 Requires a reachable Postgres (defaults: `postgres:postgres@localhost:5432/postgres`; override with `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `SECRET_KEY`).
 
-Web (run from `frontend-web/`):
-```bash
-bun install
-bun run dev         # http://localhost:5173
-bun run typecheck   # react-router typegen && tsc
-bun run build
-```
-
 iOS (from repo root; or open `frontend-ios/CHI.xcodeproj` in Xcode and ⌘R):
 ```bash
 xcodebuild -project frontend-ios/CHI.xcodeproj -scheme CHI -destination 'platform=iOS Simulator,name=iPhone 15 Pro' build
@@ -48,28 +39,18 @@ xcodebuild -project frontend-ios/CHI.xcodeproj -scheme CHI -destination 'platfor
 - Invites (`models/cat_invite.py`): managed under `/cats/{id}/invites` (send, list, revoke/dismiss) and answered under `/invites/` (`routers/invites.py`: list mine, accept, decline). An invite stores `invitee_email`, never a looked-up user, and `POST /cats/{id}/invites` responds identically for any email, to prevent account enumeration. Keep it that way. Accepting deletes the invite and adds a member; declining sets `status='declined'`. Any parent can remove any parent (`DELETE /cats/{id}/members/{user_id}`) except the last one.
 - Routers define Pydantic `XCreate` / `XUpdate` (all optional, applied with `model_dump(exclude_unset=True)`) / `XRead` (`from_attributes`) schemas inline. Collection routes use trailing slashes (`/cats/`, `/poops/`, `/vomits/`).
 - Logs: `poops` has a timestamp, hardness and notes; `vomits` a timestamp and notes. Their routers mirror each other, so change both together. Notes are optional (`Notes` type in `app/notes.py`: trimmed, blank stored as NULL, max 2000 characters).
-- No-vomit days (`vomit_free_days`, one row per cat and calendar day): a parent's confirmation that the cat didn't vomit, under `/cats/{id}/vomit-free-days/` (list), `PUT`/`DELETE …/{YYYY-MM-DD}`. No row and no vomit log means "not recorded"; never treat that as "no vomit". A vomit log on the same day wins; the apps decide that (`components/vomit-calendar.tsx`, `Views/VomitCalendar.swift`), since a log's day depends on the viewer's time zone.
+- No-vomit days (`vomit_free_days`, one row per cat and calendar day): a parent's confirmation that the cat didn't vomit, under `/cats/{id}/vomit-free-days/` (list), `PUT`/`DELETE …/{YYYY-MM-DD}`. No row and no vomit log means "not recorded"; never treat that as "no vomit". A vomit log on the same day wins; the app decides that (`Views/VomitCalendar.swift`), since a log's day depends on the viewer's time zone.
 - `/health` is unauthenticated and used by the Docker health check.
-- Photos: one `photos` table (`models/photo.py`) for every kind. `poop_id` and `vomit_id` both NULL = the cat's profile photo (at most one per cat, partial unique index; a new kind of log photo must be added to that index and to `Cat.profile_photo`), set/removed via `PUT`/`DELETE /cats/{id}/photo`; `poop_id` set = a poop log reference photo (max 5, `MAX_POOP_PHOTOS`), via `POST /poops/{id}/photos` and `DELETE /poops/{id}/photos/{photo_id}`; `vomit_id` set = the same for a vomit log, under `/vomits/{id}/photos`. Read schemas expose `photo_id` / `photo_ids` through view-only relationships on `Cat`/`Poop`/`Vomit`. Files live in `UPLOAD_DIR/photos` (default `backend/uploads`, `/data/uploads` volume in Docker) named `<photo id><ext>`; type is detected from magic bytes (JPEG/PNG/GIF/WebP/HEIC, 15 MB max), never from the client. `app/storage.py` re-encodes every upload with Pillow before storing: EXIF rotation is applied, all metadata (EXIF/GPS/XMP) is dropped but the ICC colour profile kept, and HEIC/HEIF (via `pillow-heif`) is converted to JPEG since most browsers can't display it; GIFs are stored unchanged. Files are served only through the authenticated `GET /photos/{id}/file`, so the web app fetches them as blobs (`useAuthedImage` in `lib/photos.ts`) rather than plain `<img src>`. DB cascades delete photo rows, but files must be removed explicitly: deleting a cat, poop, vomit or photo does this in its router.
+- Photos: one `photos` table (`models/photo.py`) for every kind. `poop_id` and `vomit_id` both NULL = the cat's profile photo (at most one per cat, partial unique index; a new kind of log photo must be added to that index and to `Cat.profile_photo`), set/removed via `PUT`/`DELETE /cats/{id}/photo`; `poop_id` set = a poop log reference photo (max 5, `MAX_POOP_PHOTOS`), via `POST /poops/{id}/photos` and `DELETE /poops/{id}/photos/{photo_id}`; `vomit_id` set = the same for a vomit log, under `/vomits/{id}/photos`. Read schemas expose `photo_id` / `photo_ids` through view-only relationships on `Cat`/`Poop`/`Vomit`. Files live in `UPLOAD_DIR/photos` (default `backend/uploads`, `/data/uploads` volume in Docker) named `<photo id><ext>`; type is detected from magic bytes (JPEG/PNG/GIF/WebP/HEIC, 15 MB max), never from the client. `app/storage.py` re-encodes every upload with Pillow before storing: EXIF rotation is applied, all metadata (EXIF/GPS/XMP) is dropped but the ICC colour profile kept, and HEIC/HEIF (via `pillow-heif`) is converted to JPEG; GIFs are stored unchanged. Files are served only through the authenticated `GET /photos/{id}/file`. DB cascades delete photo rows, but files must be removed explicitly: deleting a cat, poop, vomit or photo does this in its router.
 - Tables are created at import time under a Postgres advisory lock in `app/app.py`, because every gunicorn worker imports the app and unsynchronised `create_all` calls race on an empty database. There's no migration tool: a column added to an existing table must also be listed in `_SCHEMA_UPDATES` there (idempotent statements such as `ALTER TABLE … ADD COLUMN IF NOT EXISTS`), along with any index on it.
-- Profile photo framing: the full photo is stored, plus `crop_x/crop_y/crop_width/crop_height` on its row (percentages of the stored image, from `react-easy-crop` in `components/photo-adjuster.tsx`, sent with `PUT /cats/{id}/photo`). `Cat.photo_crop` exposes it and `components/cropped-image.tsx` renders it with CSS. The adjuster shows HEIC via `POST /photos/preview` (a JPEG made from the same cleaned pixels, nothing stored), so the percentages match the stored JPEG.
-- CORS only allows `http://localhost:5173` (the web dev server).
+- Profile photo framing: the full photo is stored, plus `crop_x/crop_y/crop_width/crop_height` on its row (percentages of the stored, upright image; square in pixels; optional in `PUT /cats/{id}/photo`). `PATCH /cats/{id}/photo` (`{photo_id, crop: {x, y, width, height}}`) changes only the crop, and answers 409 if `photo_id` is no longer the cat's photo. `Cat.photo_crop` exposes it and `CroppedImage` in `Views/PhotoViews.swift` renders it. `Views/PhotoCropView.swift` is the crop screen: shown for every newly picked profile photo (cancelling discards the pick) and by "Adjust" in the cat editor. Photos without a crop show their centre.
+- No CORS middleware: the only client is the native iOS app, which doesn't need it.
 
-## Frontends
+## iOS app
 
-The web and iOS frontends implement the same features independently (duplicated logic, not shared). Web:
-- `lib/auth.ts` — token + user_id storage in `localStorage`, plus `API_BASE`.
-- `lib/cat-context.tsx` — `CatProvider`/`useCats()` fetches the user's cats and tracks the selected cat (persisted via `lib/selected-cat.ts`); on 401 it clears auth and redirects to login.
-- `lib/cat-context.tsx` also loads the user's pending received invites (`receivedInvites`), used for the red count badge on the sidebar's Settings link. Sharing UI: `components/cat-sharing.tsx` (Managed by + the cat's Invites, in the cat edit form in Settings), `components/received-invites.tsx`, API calls in `lib/sharing.ts`.
-- Poop and vomit pages share `lib/logs.ts`, `components/log-photos.tsx` and `components/notes-field.tsx`.
-- New poop and vomit logs have a cat picker (`components/cat-field.tsx`; `LogCatPicker` on iOS), defaulting to the selected cat and hidden when there's only one. Saving for another cat makes it the selected cat. Editing a log can't change its cat.
-- Pages call `fetch(`${API_BASE}/...`)` directly with a `Bearer` header.
+In `frontend-ios/CHI/`, `Core/APIClient.swift` makes every request (a 401 signs the `Session` out), `Core/Session.swift` keeps the token in the Keychain and a user-editable server URL (default `https://api.mychi.online`, changeable on the login screen) in UserDefaults, and `Core/CatStore.swift` loads the user's cats and received invites and tracks the selected cat. The app supports cat profile photos and poop/vomit photos (only profile photos have a crop). The poop and vomit editors share their notes and photos sections (`Views/LogEditorSections.swift`) and can also take a photo in the app (`Views/CameraView.swift`, AVFoundation, one shot per open) with a flashlight toggle that stays lit while the camera is open; the torch choice is remembered in `@AppStorage("cameraTorchOn")`. The button is hidden where there's no back camera (e.g. the Simulator). Sharing lives in `Views/SharingViews.swift`: `CatSharingSections` (Managed by + the cat's Invites) in the cat editor sheet, and `ReceivedInvitesSection` at the top of the Cats tab. `CatStore.receivedInvites` drives the red badge on the Cats tab and is refreshed whenever the app comes to the foreground.
 
-`API_BASE` is hard-coded to `http://localhost:8000`; change it in `lib/auth.ts` when pointing at a different backend.
-
-The SwiftUI app (`frontend-ios/CHI/`) mirrors this natively: `Core/APIClient.swift` makes every request (a 401 signs the `Session` out), `Core/Session.swift` keeps the token in the Keychain and a user-editable server URL (default `https://api.mychi.online`, changeable on the login screen) in UserDefaults, and `Core/CatStore.swift` is the equivalent of `cat-context`. It also supports cat profile photos and poop/vomit photos (uploads go without a crop; existing crops are honoured when displaying). The poop and vomit editors share their notes and photos sections (`Views/LogEditorSections.swift`) and can also take a photo in the app (`Views/CameraView.swift`, AVFoundation, one shot per open) with a flashlight toggle that stays lit while the camera is open; the torch choice is remembered in `@AppStorage("cameraTorchOn")`. The button is hidden where there's no back camera (e.g. the Simulator). Sharing lives in `Views/SharingViews.swift`: `CatSharingSections` (Managed by + the cat's Invites) in the cat editor sheet, and `ReceivedInvitesSection` at the top of the Cats tab (the iOS equivalent of the web's Settings → Cats). `CatStore.receivedInvites` drives the red badge on the Cats tab and is refreshed whenever the app comes to the foreground.
-
-Web routes are declared in `frontend-web/app/routes.ts`; authenticated pages sit under the `routes/app-layout.tsx` layout (`/dashboard/*`), which guards on `isLoggedIn()` and wraps them in `CatProvider`. Web imports use the `~/` alias for `app/`.
+New poop and vomit logs have a cat picker (`LogCatPicker`), defaulting to the selected cat and hidden when there's only one. Saving for another cat makes it the selected cat. Editing a log can't change its cat.
 
 ## Deployment
 

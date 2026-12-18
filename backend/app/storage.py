@@ -2,7 +2,7 @@
 
 Uploads are re-encoded before they're stored: EXIF/XMP metadata (including GPS location) is
 dropped, the EXIF rotation is applied to the pixels, and HEIC/HEIF photos are converted to JPEG
-so every browser can show them. The colour profile is kept.
+so any client can show them. The colour profile is kept.
 """
 
 import io
@@ -110,20 +110,6 @@ def read_image_upload(upload: UploadFile) -> ImageUpload:
         raise HTTPException(status_code=exc.status_code, detail=f"{name}: {exc.detail}") from None
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError):
         raise unsupported from None
-
-
-PREVIEW_MAX_SIDE = 1600
-
-
-def make_preview(upload: UploadFile) -> bytes:
-    """A downscaled JPEG of the upload, for browsers that can't display the original (HEIC)."""
-    image = Image.open(io.BytesIO(read_image_upload(upload).data))
-    image.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    if image.mode not in ("RGB", "L"):
-        image = image.convert("RGB")
-    out = io.BytesIO()
-    image.save(out, "JPEG", quality=85)
-    return out.getvalue()
 
 
 def photo_path(filename: str) -> Path:
