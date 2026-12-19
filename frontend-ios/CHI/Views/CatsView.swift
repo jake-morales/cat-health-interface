@@ -1,6 +1,7 @@
 import PhotosUI
 import SwiftUI
 
+/// The user's cats and received invites. Pushed from Settings, so it has no navigation stack of its own.
 struct CatsView: View {
     @Environment(APIClient.self) private var api
     @Environment(CatStore.self) private var catStore
@@ -22,71 +23,69 @@ struct CatsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if catStore.cats.isEmpty && catStore.receivedInvites.isEmpty && catStore.loading {
-                    ProgressView()
-                } else if catStore.cats.isEmpty && catStore.receivedInvites.isEmpty {
-                    ContentUnavailableView {
-                        Label("No cats yet", systemImage: "pawprint")
-                    } description: {
-                        Text(catStore.error ?? "Add your first one!")
-                    } actions: {
-                        Button("Add a cat") { editing = .new }
-                            .buttonStyle(.borderedProminent)
+        Group {
+            if catStore.cats.isEmpty && catStore.receivedInvites.isEmpty && catStore.loading {
+                ProgressView()
+            } else if catStore.cats.isEmpty && catStore.receivedInvites.isEmpty {
+                ContentUnavailableView {
+                    Label("No cats yet", systemImage: "pawprint")
+                } description: {
+                    Text(catStore.error ?? "Add your first one!")
+                } actions: {
+                    Button("Add a cat") { editing = .new }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                List {
+                    if !catStore.receivedInvites.isEmpty {
+                        ReceivedInvitesSection()
                     }
-                } else {
-                    List {
-                        if !catStore.receivedInvites.isEmpty {
-                            ReceivedInvitesSection()
+                    if let error = error ?? catStore.error {
+                        Text(error).foregroundStyle(.red)
+                    }
+                    if catStore.cats.isEmpty {
+                        Text("No cats yet. Accept an invite above, or add your own with +.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(catStore.cats) { cat in
+                        Button {
+                            editing = .existing(cat)
+                        } label: {
+                            CatRow(cat: cat, selected: cat.id == catStore.selectedCatId)
                         }
-                        if let error = error ?? catStore.error {
-                            Text(error).foregroundStyle(.red)
-                        }
-                        if catStore.cats.isEmpty {
-                            Text("No cats yet. Accept an invite above, or add your own with +.")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(catStore.cats) { cat in
-                            Button {
-                                editing = .existing(cat)
-                            } label: {
-                                CatRow(cat: cat, selected: cat.id == catStore.selectedCatId)
-                            }
-                            .tint(.primary)
-                            .swipeActions {
-                                Button("Delete", role: .destructive) { pendingDelete = cat }
-                            }
+                        .tint(.primary)
+                        .swipeActions {
+                            Button("Delete", role: .destructive) { pendingDelete = cat }
                         }
                     }
                 }
             }
-            .refreshable {
-                await catStore.refresh()
-                await catStore.refreshInvites()
+        }
+        .refreshable {
+            await catStore.refresh()
+            await catStore.refreshInvites()
+        }
+        .navigationTitle("Cats")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { editing = .new } label: { Label("Add cat", systemImage: "plus") }
             }
-            .navigationTitle("Cats")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { editing = .new } label: { Label("Add cat", systemImage: "plus") }
-                }
+        }
+        .sheet(item: $editing) { target in
+            switch target {
+            case .new: CatEditorView(cat: nil)
+            case .existing(let cat): CatEditorView(cat: cat)
             }
-            .sheet(item: $editing) { target in
-                switch target {
-                case .new: CatEditorView(cat: nil)
-                case .existing(let cat): CatEditorView(cat: cat)
-                }
-            }
-            .confirmationDialog(
-                "Delete \(pendingDelete?.name ?? "cat")?",
-                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                titleVisibility: .visible,
-                presenting: pendingDelete
-            ) { cat in
-                Button("Delete", role: .destructive) { Task { await delete(cat) } }
-            } message: { _ in
-                Text("All of this cat's poop and vomit logs and photos are deleted too, for every parent who manages it. This can't be undone. To stop managing a shared cat, open it and choose Leave instead.")
-            }
+        }
+        .confirmationDialog(
+            "Delete \(pendingDelete?.name ?? "cat")?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingDelete
+        ) { cat in
+            Button("Delete", role: .destructive) { Task { await delete(cat) } }
+        } message: { _ in
+            Text("All of this cat's poop and vomit logs and photos are deleted too, for every parent who manages it. This can't be undone. To stop managing a shared cat, open it and choose Leave instead.")
         }
     }
 
@@ -123,6 +122,30 @@ private struct CatRow: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Shown in place of a cat's logs when there is no cat to show, with a shortcut to add one.
+struct NoCatView: View {
+    @Environment(CatStore.self) private var catStore
+    @State private var adding = false
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No cats yet", systemImage: "pawprint")
+        } description: {
+            if let error = catStore.error {
+                Text(error)
+            } else if catStore.receivedInvites.isEmpty {
+                Text("Add your first one!")
+            } else {
+                Text("Accept your invite in Settings > Cats, or add your own cat.")
+            }
+        } actions: {
+            Button("Add a cat") { adding = true }
+                .buttonStyle(.borderedProminent)
+        }
+        .sheet(isPresented: $adding) { CatEditorView(cat: nil) }
     }
 }
 

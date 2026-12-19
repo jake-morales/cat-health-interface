@@ -12,7 +12,7 @@ final class CatStore {
     private(set) var loading = false
     private(set) var loaded = false
     var error: String?
-    /// Pending invites addressed to the user; their count is the badge on the Cats tab.
+    /// Pending invites addressed to the user; their count is the badge on the Settings tab.
     private(set) var receivedInvites: [ReceivedInvite] = []
 
     var selectedCatId: String? {

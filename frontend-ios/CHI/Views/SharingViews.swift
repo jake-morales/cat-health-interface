@@ -253,7 +253,7 @@ struct CountBadge: View {
 }
 
 /// Invites from other parents to help manage their cats, with Accept and Decline. Shown at the
-/// top of the Cats tab while there are any.
+/// top of Settings > Cats while there are any.
 struct ReceivedInvitesSection: View {
     @Environment(APIClient.self) private var api
     @Environment(CatStore.self) private var catStore

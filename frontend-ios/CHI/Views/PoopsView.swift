@@ -57,17 +57,18 @@ struct PoopsView: View {
             if !catStore.loaded && catStore.loading {
                 ProgressView()
             } else {
-                ContentUnavailableView(
-                    "No cat selected",
-                    systemImage: "pawprint",
-                    description: Text("Add a cat in the Cats tab first.")
-                )
+                NoCatView()
             }
         } else if loading && poops.isEmpty {
             ProgressView()
         } else if poops.isEmpty {
             ContentUnavailableView {
-                Label("No poops logged yet", systemImage: "list.bullet.clipboard")
+                Label {
+                    Text("No poops logged yet")
+                } icon: {
+                    // Unlike a symbol, an asset image doesn't scale with the label's font.
+                    Image("LitterScoop").resizable().scaledToFit().frame(width: 56, height: 56)
+                }
             } description: {
                 if let error { Text(error) }
             } actions: {

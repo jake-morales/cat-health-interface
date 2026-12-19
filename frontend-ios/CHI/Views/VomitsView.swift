@@ -66,11 +66,7 @@ struct VomitsView: View {
             if !catStore.loaded && catStore.loading {
                 ProgressView()
             } else {
-                ContentUnavailableView(
-                    "No cat selected",
-                    systemImage: "pawprint",
-                    description: Text("Add a cat in the Cats tab first.")
-                )
+                NoCatView()
             }
         } else if loadedCatId != catStore.selectedCatId {
             if let error, !loading {

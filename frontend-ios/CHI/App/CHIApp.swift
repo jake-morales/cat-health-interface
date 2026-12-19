@@ -49,17 +49,15 @@ struct MainView: View {
     var body: some View {
         TabView {
             PoopsView()
-                .tabItem { Label("Poops", systemImage: "list.bullet.clipboard") }
+                .tabItem { Label("Poops", image: "LitterScoop") }
             VomitsView()
                 .tabItem { Label("Vomits", systemImage: "drop") }
             MedicationsView()
                 .tabItem { Label("Meds", systemImage: "pills") }
-            CatsView()
-                .tabItem { Label("Cats", systemImage: "pawprint") }
-                // Pending invites from other parents; answered at the top of the Cats tab.
-                .badge(catStore.receivedInvites.count)
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+                // Pending invites from other parents; answered at the top of Settings > Cats.
+                .badge(catStore.receivedInvites.count)
         }
         .task { await catStore.refresh() }
         .onChange(of: scenePhase, initial: true) { _, phase in
