@@ -18,7 +18,7 @@ struct LogCatPicker: View {
     }
 }
 
-/// Optional notes, in the poop and vomit editors.
+/// Optional notes, in the poop, vomit and medication editors.
 struct LogNotesSection: View {
     @Binding var notes: String
 

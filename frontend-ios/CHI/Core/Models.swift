@@ -79,6 +79,55 @@ struct Vomit: Decodable, Identifiable, Hashable {
     }
 }
 
+/// A medication the backend supports. The list comes from the server, so it can grow without an
+/// app update.
+struct Medication: Decodable, Identifiable, Hashable {
+    let code: String
+    let name: String
+    /// Per tablet.
+    let strengthMg: Double
+
+    var id: String { code }
+
+    /// e.g. "Prednisone 5 mg"
+    var label: String { "\(name) \(strengthMg.formatted()) mg" }
+
+    /// e.g. "1½ tablets (7.5 mg)"
+    func amount(tablets: Double) -> String {
+        "\(Self.tabletsText(tablets)) (\((tablets * strengthMg).formatted()) mg)"
+    }
+
+    /// e.g. "½ tablet" or "1¼ tablets". Amounts are always whole quarters.
+    static func tabletsText(_ tablets: Double) -> String {
+        let quarters = Int((tablets * 4).rounded())
+        let whole = quarters / 4
+        let fraction = ["", "¼", "½", "¾"][quarters % 4]
+        let number = whole == 0 && !fraction.isEmpty ? fraction : "\(whole)\(fraction)"
+        return "\(number) tablet\(tablets > 1 ? "s" : "")"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case code, name
+        case strengthMg = "strength_mg"
+    }
+}
+
+/// One time a medication was given.
+struct MedicationDose: Decodable, Identifiable, Hashable {
+    let id: String
+    var catId: String
+    /// A `Medication.code`.
+    var medication: String
+    var timestamp: Date
+    var tablets: Double
+    var notes: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, medication, timestamp, tablets, notes
+        case catId = "cat_id"
+    }
+}
+
 /// A parent who manages a cat. All of a cat's parents have the same access.
 struct CatMember: Decodable, Identifiable, Hashable {
     let userId: String

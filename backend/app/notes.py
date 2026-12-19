@@ -1,4 +1,4 @@
-"""The optional free-text notes on poop and vomit logs."""
+"""The optional free-text notes on poop, vomit and medication logs."""
 
 from typing import Annotated
 

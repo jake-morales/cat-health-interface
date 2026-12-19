@@ -2,8 +2,30 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.db.database import Base, engine
-from app.models import cat, cat_invite, cat_member, user, poop, vomit, vomit_free_day, photo  # noqa: F401 — registers models with Base metadata
-from app.routers import auth, cats, invites, photos, poops, root, vomit_free_days, vomits
+from app.models import (  # noqa: F401 — registers models with Base metadata
+    cat,
+    cat_invite,
+    cat_medication,
+    cat_member,
+    medication_dose,
+    photo,
+    poop,
+    user,
+    vomit,
+    vomit_free_day,
+)
+from app.routers import (
+    auth,
+    cats,
+    invites,
+    medication_doses,
+    medications,
+    photos,
+    poops,
+    root,
+    vomit_free_days,
+    vomits,
+)
 
 # Each gunicorn worker imports this module, so creation is serialised with a Postgres advisory
 # lock; otherwise workers starting together on an empty database race and crash.
@@ -38,5 +60,7 @@ app.include_router(invites.router)
 app.include_router(poops.router)
 app.include_router(vomits.router)
 app.include_router(vomit_free_days.router)
+app.include_router(medications.router)
+app.include_router(medication_doses.router)
 app.include_router(photos.router)
 app.include_router(root.router)
