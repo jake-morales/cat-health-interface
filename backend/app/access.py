@@ -1,4 +1,4 @@
-"""Who may see and change a cat and everything attached to it (poops, vomits, photos).
+"""Who may see and change a cat and everything attached to it (poops, vomits, medications, photos).
 
 A user has access to a cat when they're one of its members (models/cat_member.py).
 Every router checks access through these helpers rather than an owner_id column.

@@ -242,6 +242,74 @@ final class APIClient {
         try await sendNoContent("cats/\(catId)/vomit-free-days/\(day)", method: "DELETE", fallback: "Failed to save")
     }
 
+    // MARK: Medications
+
+    /// The cat's medications, including ones it no longer takes.
+    func medications(catId: String) async throws -> [Medication] {
+        try await send("medications/?cat_id=\(catId)", fallback: "Could not load medications")
+    }
+
+    func createMedication(catId: String, name: String, dosage: Double, unit: String, active: Bool) async throws -> Medication {
+        struct Body: Encodable {
+            let cat_id: String; let name: String; let dosage: Double; let unit: String; let active: Bool
+        }
+        return try await send(
+            "medications/", method: "POST",
+            json: Body(cat_id: catId, name: name, dosage: dosage, unit: unit, active: active),
+            fallback: "Failed to add medication"
+        )
+    }
+
+    /// Doses already logged keep the amount they were logged with.
+    func updateMedication(id: String, name: String, dosage: Double, unit: String, active: Bool) async throws -> Medication {
+        struct Body: Encodable { let name: String; let dosage: Double; let unit: String; let active: Bool }
+        return try await send(
+            "medications/\(id)", method: "PATCH",
+            json: Body(name: name, dosage: dosage, unit: unit, active: active),
+            fallback: "Failed to save"
+        )
+    }
+
+    /// Deletes the medication and every dose logged for it.
+    func deleteMedication(id: String) async throws {
+        try await sendNoContent("medications/\(id)", method: "DELETE", fallback: "Failed to delete")
+    }
+
+    func medicationDoses(catId: String) async throws -> [MedicationDose] {
+        try await send("medication-doses/?cat_id=\(catId)", fallback: "Could not load doses")
+    }
+
+    func createMedicationDose(
+        medicationId: String, timestamp: Date, dosage: Double, unit: String, notes: String
+    ) async throws -> MedicationDose {
+        struct Body: Encodable {
+            let medication_id: String; let timestamp: String; let dosage: Double; let unit: String; let notes: String
+        }
+        return try await send(
+            "medication-doses/", method: "POST",
+            json: Body(
+                medication_id: medicationId, timestamp: DateCoding.formatTimestamp(timestamp),
+                dosage: dosage, unit: unit, notes: notes
+            ),
+            fallback: "Failed to log the dose"
+        )
+    }
+
+    func updateMedicationDose(
+        id: String, timestamp: Date, dosage: Double, unit: String, notes: String
+    ) async throws -> MedicationDose {
+        struct Body: Encodable { let timestamp: String; let dosage: Double; let unit: String; let notes: String }
+        return try await send(
+            "medication-doses/\(id)", method: "PATCH",
+            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), dosage: dosage, unit: unit, notes: notes),
+            fallback: "Failed to save"
+        )
+    }
+
+    func deleteMedicationDose(id: String) async throws {
+        try await sendNoContent("medication-doses/\(id)", method: "DELETE", fallback: "Failed to delete")
+    }
+
     // MARK: Photos
 
     func photoData(id: String) async throws -> Data {

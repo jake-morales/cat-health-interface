@@ -52,6 +52,8 @@ struct MainView: View {
                 .tabItem { Label("Poops", systemImage: "list.bullet.clipboard") }
             VomitsView()
                 .tabItem { Label("Vomits", systemImage: "drop") }
+            MedicationsView()
+                .tabItem { Label("Meds", systemImage: "pills") }
             CatsView()
                 .tabItem { Label("Cats", systemImage: "pawprint") }
                 // Pending invites from other parents; answered at the top of the Cats tab.

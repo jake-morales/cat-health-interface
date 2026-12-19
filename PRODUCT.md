@@ -38,6 +38,7 @@ Built specifically for cats, not as a generic pet or human health tracker. Scale
 - **Cats:** name, breed, age, birthday, and an optional profile photo with saved crop framing.
 - **Poop logs:** timestamp plus a 1–7 hardness scale (1 Separate hard lumps, 2 Lumpy sausage, 3 Cracked sausage, 4 Smooth sausage, 5 Soft blobs, 6 Mushy, 7 Watery), optional notes, and up to 5 reference photos per log. The app shows a hardness breakdown.
 - **Vomit logs:** timestamp, optional notes, and up to 5 reference photos per log. A month calendar separates days with a vomit, days an owner confirmed had none, and days not recorded; unrecorded days are never assumed to be vomit-free.
+- **Medications:** typed in per cat with a name and a dosage in mg (the only unit for now), and taken daily. Each dose has a timestamp, the amount given and optional notes. A medication can be stopped without losing its doses. A month calendar shows the days with doses, with a checklist of the selected day's medications that logs today's with one tap; days without a log are "not recorded", never "missed". No reminders.
 - **Planned:** feeding logs and weight tracking.
 - **Photos:** JPEG/PNG/GIF/WebP/HEIC up to 15 MB; metadata (including GPS) is stripped; files are served only to their authenticated owner.
 - **Hosting:** a single self-hosted home server (FastAPI + PostgreSQL); production host `mychi.online`. No cloud object storage.
