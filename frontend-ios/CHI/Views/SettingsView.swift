@@ -2,11 +2,25 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(Session.self) private var session
+    @Environment(CatStore.self) private var catStore
     @State private var confirmLogout = false
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {
+                        CatsView()
+                    } label: {
+                        HStack {
+                            Label("Cats", systemImage: "pawprint")
+                            Spacer()
+                            if !catStore.receivedInvites.isEmpty {
+                                CountBadge(count: catStore.receivedInvites.count)
+                            }
+                        }
+                    }
+                }
                 Section("Server") {
                     LabeledContent("Address", value: session.server)
                 }
