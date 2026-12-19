@@ -78,22 +78,37 @@ struct LoginView: View {
                 }
 
                 Section {
-                    DisclosureGroup("Server", isExpanded: $showServer) {
-                        TextField("https://api.mychi.online", text: $session.server)
+                    DisclosureGroup(isExpanded: $showServer) {
+                        Group {
+                            Picker("Server", selection: $session.environment) {
+                                ForEach(ServerEnvironment.allCases, id: \.self) { Text($0.label) }
+                            }
+                            .pickerStyle(.segmented)
+                            TextField(
+                                "Server address",
+                                text: $session.server,
+                                prompt: Text(verbatim: session.environment == .production
+                                    ? Session.defaultServer : "http://192.168.1.20:8000")
+                            )
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        if session.server != Session.defaultServer {
-                            Button("Use \(Session.defaultServer)") { session.server = Session.defaultServer }
+                            if session.environment == .production, session.server != Session.defaultServer {
+                                Button("Use \(Session.defaultServer)") { session.server = Session.defaultServer }
+                            }
                         }
+                        .disabled(loading)
+                    } label: {
+                        LabeledContent("Server", value: session.environment.label)
                     }
                 } footer: {
-                    if showServer {
+                    if showServer, session.environment == .dev {
                         Text(verbatim: "To use a server on your home network, enter its address, e.g. http://192.168.1.20:8000.")
                     }
                 }
             }
             .onChange(of: mode) { error = nil }
+            .onChange(of: session.environment) { error = nil }
         }
     }
 

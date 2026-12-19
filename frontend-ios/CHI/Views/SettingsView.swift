@@ -22,6 +22,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("Server") {
+                    LabeledContent("Server", value: session.environment.label)
                     LabeledContent("Address", value: session.server)
                 }
                 Section {
