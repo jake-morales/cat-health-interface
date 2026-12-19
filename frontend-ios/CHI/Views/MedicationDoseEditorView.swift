@@ -3,8 +3,10 @@ import SwiftUI
 /// Sheet for logging a dose of a medication the cat takes, or editing one.
 struct MedicationDoseEditorView: View {
     let dose: MedicationDose?
-    /// Every supported medication.
-    let medications: [Medication]
+    /// The medication of the dose being edited.
+    let medication: Medication?
+    /// The medication to start a new dose with; nil for the cat's first.
+    let preferredId: String?
     let onSave: (MedicationDose) -> Void
     let onDelete: (String) -> Void
 
@@ -15,30 +17,32 @@ struct MedicationDoseEditorView: View {
     @State private var catId: String
     /// The medications the cat in `catId` takes; nil until loaded. Only used for new doses.
     @State private var choices: [Medication]?
-    @State private var code: String?
+    @State private var medicationId: String?
     @State private var timestamp: Date
-    @State private var tablets: Double
+    @State private var dosage: String
     @State private var notes: String
     @State private var saving = false
     @State private var error: String?
     @State private var confirmDelete = false
 
     init(
-        catId: String, dose: MedicationDose?, medications: [Medication],
+        catId: String, dose: MedicationDose?, medication: Medication?, preferredId: String? = nil, timestamp: Date = .now,
         onSave: @escaping (MedicationDose) -> Void, onDelete: @escaping (String) -> Void
     ) {
         self.dose = dose
-        self.medications = medications
+        self.medication = medication
+        self.preferredId = preferredId
         self.onSave = onSave
         self.onDelete = onDelete
         _catId = State(initialValue: catId)
-        _code = State(initialValue: dose?.medication)
-        _timestamp = State(initialValue: dose?.timestamp ?? .now)
-        _tablets = State(initialValue: dose?.tablets ?? 1)
+        _medicationId = State(initialValue: dose?.medicationId)
+        _timestamp = State(initialValue: dose?.timestamp ?? timestamp)
+        _dosage = State(initialValue: dose.map { Dosage.number($0.dosage) } ?? "")
         _notes = State(initialValue: dose?.notes ?? "")
     }
 
-    private var medication: Medication? { medications.first { $0.code == code } }
+    private var chosen: Medication? { choices?.first { $0.id == medicationId } }
+    private var unit: String { dose?.unit ?? chosen?.unit ?? Dosage.unit }
 
     var body: some View {
         NavigationStack {
@@ -48,9 +52,7 @@ struct MedicationDoseEditorView: View {
                         LogCatPicker(catId: $catId).disabled(saving)
                     }
                     medicationRow
-                    Stepper(value: $tablets, in: 0.25...10, step: 0.25) {
-                        Text(medication?.amount(tablets: tablets) ?? Medication.tabletsText(tablets))
-                    }
+                    DosageField(dosage: $dosage, unit: unit)
                     DatePicker("Time", selection: $timestamp, in: ...Date.now.addingTimeInterval(3600))
                 }
 
@@ -76,12 +78,16 @@ struct MedicationDoseEditorView: View {
                     if saving {
                         ProgressView()
                     } else {
-                        Button("Save") { Task { await save() } }.disabled(code == nil)
+                        Button("Save") { Task { await save() } }.disabled(medicationId == nil || Dosage.parse(dosage) == nil)
                     }
                 }
             }
             .interactiveDismissDisabled(saving)
             .task(id: catId) { await loadChoices() }
+            .onChange(of: medicationId) {
+                // Start from the chosen medication's usual dosage.
+                if let chosen { dosage = Dosage.number(chosen.dosage) }
+            }
             .confirmationDialog("Delete this dose?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await deleteDose() } }
             }
@@ -90,17 +96,17 @@ struct MedicationDoseEditorView: View {
 
     @ViewBuilder
     private var medicationRow: some View {
-        if let dose {
-            LabeledContent("Medication", value: medication?.label ?? dose.medication)
+        if dose != nil {
+            LabeledContent("Medication", value: medication?.name ?? "Medication")
         } else if let choices {
             if choices.isEmpty {
-                Text("This cat has no medications. Turn one on in the Meds tab first.")
+                Text("This cat isn't taking any medications. Add one in the Meds tab first.")
                     .foregroundStyle(.secondary)
             } else if choices.count == 1 {
                 LabeledContent("Medication", value: choices[0].label)
             } else {
-                Picker("Medication", selection: $code) {
-                    ForEach(choices) { Text($0.label).tag(Optional($0.code)) }
+                Picker("Medication", selection: $medicationId) {
+                    ForEach(choices) { Text($0.label).tag(Optional($0.id)) }
                 }
             }
         } else if error == nil {
@@ -114,14 +120,13 @@ struct MedicationDoseEditorView: View {
         guard dose == nil else { return }
         let cat = catId
         choices = nil
-        code = nil
+        medicationId = nil
         error = nil
         do {
-            let taken = try await api.catMedications(catId: cat)
+            let active = try await api.medications(catId: cat).filter(\.active)
             guard cat == catId else { return }
-            let available = medications.filter { taken.contains($0.code) }
-            choices = available
-            code = available.first?.code
+            choices = active
+            medicationId = (active.first { $0.id == preferredId } ?? active.first)?.id
         } catch {
             guard !Task.isCancelled, cat == catId else { return }
             self.error = error.localizedDescription
@@ -129,16 +134,16 @@ struct MedicationDoseEditorView: View {
     }
 
     private func save() async {
-        guard let code else { return }
+        guard let medicationId, let amount = Dosage.parse(dosage) else { return }
         saving = true
         error = nil
         defer { saving = false }
         do {
             let saved = if let dose {
-                try await api.updateMedicationDose(id: dose.id, timestamp: timestamp, tablets: tablets, notes: notes)
+                try await api.updateMedicationDose(id: dose.id, timestamp: timestamp, dosage: amount, unit: unit, notes: notes)
             } else {
                 try await api.createMedicationDose(
-                    catId: catId, medication: code, timestamp: timestamp, tablets: tablets, notes: notes
+                    medicationId: medicationId, timestamp: timestamp, dosage: amount, unit: unit, notes: notes
                 )
             }
             onSave(saved)

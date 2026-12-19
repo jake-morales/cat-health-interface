@@ -1,70 +1,104 @@
-"""The supported medications, and which of them each cat takes."""
+"""The medications each cat takes, typed in by its parents."""
 
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.dialects.postgresql import insert
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.access import get_member_cat
+from app.access import get_member_cat, member_cat_ids
 from app.db.database import get_db
-from app.medications import MEDICATIONS, Medication
-from app.models.cat_medication import CatMedication
+from app.medications import Dosage, DosageUnit, MedicationName
+from app.models.medication import Medication
 from app.routers.auth import get_current_user
 
-router = APIRouter()
+router = APIRouter(prefix="/medications")
 
 
-@router.get("/medications/", response_model=list[Medication])
-def list_medications(current_user: uuid.UUID = Depends(get_current_user)):
-    return list(MEDICATIONS.values())
+class MedicationCreate(BaseModel):
+    cat_id: uuid.UUID
+    name: MedicationName
+    dosage: Dosage
+    unit: DosageUnit = "mg"
+    active: bool = True
 
 
-@router.get("/cats/{cat_id}/medications/", response_model=list[str])
-def list_cat_medications(
-    cat_id: uuid.UUID,
+class MedicationUpdate(BaseModel):
+    # Fields may be left out but not null, so these types don't include None.
+    name: MedicationName = None
+    dosage: Dosage = None
+    unit: DosageUnit = None
+    active: bool = None
+
+
+class MedicationRead(MedicationCreate):
+    id: uuid.UUID
+
+    model_config = {"from_attributes": True}
+
+
+@router.post("/", response_model=MedicationRead, status_code=201)
+def add_medication(
+    body: MedicationCreate,
     current_user: uuid.UUID = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Codes of the medications the cat takes daily."""
-    get_member_cat(cat_id, current_user, db)
-    rows = (
-        db.query(CatMedication.medication)
-        .filter(CatMedication.cat_id == cat_id)
-        .order_by(CatMedication.created_at)
+    get_member_cat(body.cat_id, current_user, db)
+    medication = Medication(owner_id=current_user, **body.model_dump())
+    db.add(medication)
+    db.commit()
+    db.refresh(medication)
+    return medication
+
+
+@router.get("/", response_model=list[MedicationRead])
+def list_medications(
+    cat_id: uuid.UUID | None = None,
+    current_user: uuid.UUID = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Oldest first, including ones the cat no longer takes."""
+    query = db.query(Medication).filter(Medication.cat_id.in_(member_cat_ids(current_user)))
+    if cat_id is not None:
+        query = query.filter(Medication.cat_id == cat_id)
+    return query.order_by(Medication.created_at).all()
+
+
+@router.patch("/{medication_id}", response_model=MedicationRead)
+def update_medication(
+    medication_id: uuid.UUID,
+    body: MedicationUpdate,
+    current_user: uuid.UUID = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Doses already logged keep the amount they were logged with."""
+    medication = get_member_medication(medication_id, current_user, db)
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(medication, field, value)
+    db.commit()
+    db.refresh(medication)
+    return medication
+
+
+@router.delete("/{medication_id}", status_code=204)
+def delete_medication(
+    medication_id: uuid.UUID,
+    current_user: uuid.UUID = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Also deletes its doses (ON DELETE CASCADE). To keep them, set active to false instead."""
+    medication = get_member_medication(medication_id, current_user, db)
+    db.delete(medication)
+    db.commit()
+
+
+def get_member_medication(medication_id: uuid.UUID, current_user: uuid.UUID, db: Session) -> Medication:
+    """The medication, if the user manages its cat."""
+    medication = (
+        db.query(Medication)
+        .filter(Medication.id == medication_id, Medication.cat_id.in_(member_cat_ids(current_user)))
+        .first()
     )
-    return [code for (code,) in rows]
-
-
-@router.put("/cats/{cat_id}/medications/{medication}", status_code=204)
-def add_cat_medication(
-    cat_id: uuid.UUID,
-    medication: str,
-    current_user: uuid.UUID = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Record that the cat takes this daily. Doing it again (or by another parent) is a no-op."""
-    get_member_cat(cat_id, current_user, db)
-    if medication not in MEDICATIONS:
+    if medication is None:
         raise HTTPException(status_code=404, detail="Medication not found")
-    db.execute(
-        insert(CatMedication)
-        .values(cat_id=cat_id, medication=medication, owner_id=current_user)
-        .on_conflict_do_nothing()
-    )
-    db.commit()
-
-
-@router.delete("/cats/{cat_id}/medications/{medication}", status_code=204)
-def delete_cat_medication(
-    cat_id: uuid.UUID,
-    medication: str,
-    current_user: uuid.UUID = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """The cat no longer takes this. Doses already logged are kept."""
-    get_member_cat(cat_id, current_user, db)
-    db.query(CatMedication).filter(
-        CatMedication.cat_id == cat_id, CatMedication.medication == medication
-    ).delete()
-    db.commit()
+    return medication

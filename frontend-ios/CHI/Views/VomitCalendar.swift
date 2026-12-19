@@ -25,7 +25,7 @@ struct VomitCalendar: View {
             HStack(spacing: 14) {
                 Label("Vomited", systemImage: "drop.fill").foregroundStyle(.orange)
                 Label("No vomit", systemImage: "checkmark").foregroundStyle(.green)
-                Text("Plain: not recorded").foregroundStyle(.secondary)
+                Text("Blank: nothing logged").foregroundStyle(.secondary)
             }
             .font(.caption)
             .labelStyle(LegendLabelStyle())

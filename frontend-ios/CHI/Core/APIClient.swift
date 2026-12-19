@@ -244,23 +244,35 @@ final class APIClient {
 
     // MARK: Medications
 
-    /// Every medication the server supports.
-    func medications() async throws -> [Medication] {
-        try await send("medications/", fallback: "Could not load medications")
+    /// The cat's medications, including ones it no longer takes.
+    func medications(catId: String) async throws -> [Medication] {
+        try await send("medications/?cat_id=\(catId)", fallback: "Could not load medications")
     }
 
-    /// Codes of the medications the cat takes daily.
-    func catMedications(catId: String) async throws -> [String] {
-        try await send("cats/\(catId)/medications/", fallback: "Could not load medications")
+    func createMedication(catId: String, name: String, dosage: Double, unit: String, active: Bool) async throws -> Medication {
+        struct Body: Encodable {
+            let cat_id: String; let name: String; let dosage: Double; let unit: String; let active: Bool
+        }
+        return try await send(
+            "medications/", method: "POST",
+            json: Body(cat_id: catId, name: name, dosage: dosage, unit: unit, active: active),
+            fallback: "Failed to add medication"
+        )
     }
 
-    func addCatMedication(catId: String, code: String) async throws {
-        try await sendNoContent("cats/\(catId)/medications/\(code)", method: "PUT", fallback: "Failed to save")
+    /// Doses already logged keep the amount they were logged with.
+    func updateMedication(id: String, name: String, dosage: Double, unit: String, active: Bool) async throws -> Medication {
+        struct Body: Encodable { let name: String; let dosage: Double; let unit: String; let active: Bool }
+        return try await send(
+            "medications/\(id)", method: "PATCH",
+            json: Body(name: name, dosage: dosage, unit: unit, active: active),
+            fallback: "Failed to save"
+        )
     }
 
-    /// Stops the medication for the cat. Doses already logged are kept.
-    func deleteCatMedication(catId: String, code: String) async throws {
-        try await sendNoContent("cats/\(catId)/medications/\(code)", method: "DELETE", fallback: "Failed to save")
+    /// Deletes the medication and every dose logged for it.
+    func deleteMedication(id: String) async throws {
+        try await sendNoContent("medications/\(id)", method: "DELETE", fallback: "Failed to delete")
     }
 
     func medicationDoses(catId: String) async throws -> [MedicationDose] {
@@ -268,26 +280,28 @@ final class APIClient {
     }
 
     func createMedicationDose(
-        catId: String, medication: String, timestamp: Date, tablets: Double, notes: String
+        medicationId: String, timestamp: Date, dosage: Double, unit: String, notes: String
     ) async throws -> MedicationDose {
         struct Body: Encodable {
-            let cat_id: String; let medication: String; let timestamp: String; let tablets: Double; let notes: String
+            let medication_id: String; let timestamp: String; let dosage: Double; let unit: String; let notes: String
         }
         return try await send(
             "medication-doses/", method: "POST",
             json: Body(
-                cat_id: catId, medication: medication, timestamp: DateCoding.formatTimestamp(timestamp),
-                tablets: tablets, notes: notes
+                medication_id: medicationId, timestamp: DateCoding.formatTimestamp(timestamp),
+                dosage: dosage, unit: unit, notes: notes
             ),
             fallback: "Failed to log the dose"
         )
     }
 
-    func updateMedicationDose(id: String, timestamp: Date, tablets: Double, notes: String) async throws -> MedicationDose {
-        struct Body: Encodable { let timestamp: String; let tablets: Double; let notes: String }
+    func updateMedicationDose(
+        id: String, timestamp: Date, dosage: Double, unit: String, notes: String
+    ) async throws -> MedicationDose {
+        struct Body: Encodable { let timestamp: String; let dosage: Double; let unit: String; let notes: String }
         return try await send(
             "medication-doses/\(id)", method: "PATCH",
-            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), tablets: tablets, notes: notes),
+            json: Body(timestamp: DateCoding.formatTimestamp(timestamp), dosage: dosage, unit: unit, notes: notes),
             fallback: "Failed to save"
         )
     }

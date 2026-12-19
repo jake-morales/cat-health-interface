@@ -1,20 +1,9 @@
-"""The medications the app supports. Add one here and the iOS app offers it, with no app update.
+"""Field types shared by a cat's medications and their logged doses."""
 
-Codes are stored on assignments and doses, so never rename or remove one that has been used.
-"""
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import Field, StringConstraints
 
-
-class Medication(BaseModel):
-    code: str
-    name: str
-    strength_mg: float  # per tablet
-
-
-MEDICATIONS = {
-    medication.code: medication
-    for medication in [
-        Medication(code="prednisone_5mg", name="Prednisone", strength_mg=5),
-    ]
-}
+MedicationName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Dosage = Annotated[float, Field(gt=0, le=10_000)]  # the iOS app uses the same limits
+DosageUnit = Literal["mg"]  # the only one supported for now

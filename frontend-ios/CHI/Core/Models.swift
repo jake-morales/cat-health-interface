@@ -79,36 +79,25 @@ struct Vomit: Decodable, Identifiable, Hashable {
     }
 }
 
-/// A medication the backend supports. The list comes from the server, so it can grow without an
-/// app update.
+/// A medication a cat takes once a day, as its parents typed it in.
 struct Medication: Decodable, Identifiable, Hashable {
-    let code: String
-    let name: String
-    /// Per tablet.
-    let strengthMg: Double
-
-    var id: String { code }
+    let id: String
+    var catId: String
+    var name: String
+    /// The usual amount per dose.
+    var dosage: Double
+    var unit: String
+    /// False once the cat has stopped taking it; its doses are kept.
+    var active: Bool
 
     /// e.g. "Prednisone 5 mg"
-    var label: String { "\(name) \(strengthMg.formatted()) mg" }
+    var label: String { "\(name) \(dosageText)" }
 
-    /// e.g. "1½ tablets (7.5 mg)"
-    func amount(tablets: Double) -> String {
-        "\(Self.tabletsText(tablets)) (\((tablets * strengthMg).formatted()) mg)"
-    }
-
-    /// e.g. "½ tablet" or "1¼ tablets". Amounts are always whole quarters.
-    static func tabletsText(_ tablets: Double) -> String {
-        let quarters = Int((tablets * 4).rounded())
-        let whole = quarters / 4
-        let fraction = ["", "¼", "½", "¾"][quarters % 4]
-        let number = whole == 0 && !fraction.isEmpty ? fraction : "\(whole)\(fraction)"
-        return "\(number) tablet\(tablets > 1 ? "s" : "")"
-    }
+    var dosageText: String { Dosage.text(dosage, unit: unit) }
 
     enum CodingKeys: String, CodingKey {
-        case code, name
-        case strengthMg = "strength_mg"
+        case id, name, dosage, unit, active
+        case catId = "cat_id"
     }
 }
 
@@ -116,15 +105,51 @@ struct Medication: Decodable, Identifiable, Hashable {
 struct MedicationDose: Decodable, Identifiable, Hashable {
     let id: String
     var catId: String
-    /// A `Medication.code`.
-    var medication: String
+    var medicationId: String
     var timestamp: Date
-    var tablets: Double
+    /// The amount given, which may differ from the medication's usual dosage.
+    var dosage: Double
+    var unit: String
     var notes: String?
 
+    var dosageText: String { Dosage.text(dosage, unit: unit) }
+
     enum CodingKeys: String, CodingKey {
-        case id, medication, timestamp, tablets, notes
+        case id, timestamp, dosage, unit, notes
         case catId = "cat_id"
+        case medicationId = "medication_id"
+    }
+}
+
+/// Showing and typing dosage amounts.
+enum Dosage {
+    /// The only unit supported for now.
+    static let unit = "mg"
+    static let maximum = 10_000.0
+
+    /// e.g. "2.5 mg"
+    static func text(_ amount: Double, unit: String) -> String { "\(number(amount)) \(unit)" }
+
+    /// The amount as it would be typed, e.g. "2.5" (or "2,5", depending on the region).
+    static func number(_ amount: Double) -> String {
+        amount.formatted(.number.precision(.fractionLength(0...4)).grouping(.never))
+    }
+
+    /// The typed amount, or nil if it isn't a number the server accepts.
+    static func parse(_ text: String) -> Double? {
+        let separator = Locale.current.decimalSeparator ?? "."
+        var plain = ""
+        for character in text.trimmingCharacters(in: .whitespaces) {
+            if let digit = character.wholeNumberValue, (0...9).contains(digit) {
+                plain += String(digit)
+            } else if String(character) == separator {
+                plain += "."
+            } else {
+                return nil
+            }
+        }
+        guard let amount = Double(plain), amount > 0, amount <= maximum else { return nil }
+        return amount
     }
 }
 

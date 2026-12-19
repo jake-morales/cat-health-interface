@@ -5,8 +5,8 @@ from app.db.database import Base, engine
 from app.models import (  # noqa: F401 — registers models with Base metadata
     cat,
     cat_invite,
-    cat_medication,
     cat_member,
+    medication,
     medication_dose,
     photo,
     poop,

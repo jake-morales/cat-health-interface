@@ -1,40 +1,40 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.access import get_member_cat, member_cat_ids
+from app.access import member_cat_ids
 from app.db.database import get_db
-from app.medications import MEDICATIONS
+from app.medications import Dosage, DosageUnit
 from app.models.medication_dose import MedicationDose
 from app.notes import Notes
 from app.routers.auth import get_current_user
+from app.routers.medications import get_member_medication
 
 router = APIRouter(prefix="/medication-doses")
 
-# Halves and quarters are allowed. The iOS stepper uses the same limits.
-Tablets = Annotated[float, Field(ge=0.25, le=10, multiple_of=0.25)]
-
 
 class MedicationDoseCreate(BaseModel):
-    cat_id: uuid.UUID
-    medication: str
+    medication_id: uuid.UUID  # also decides which cat the dose is for
     timestamp: datetime
-    tablets: Tablets = 1
+    dosage: Dosage
+    unit: DosageUnit = "mg"
     notes: Notes = None
 
 
 class MedicationDoseUpdate(BaseModel):
-    timestamp: datetime | None = None
-    tablets: Tablets | None = None
+    # Only notes may be null; the others may just be left out.
+    timestamp: datetime = None
+    dosage: Dosage = None
+    unit: DosageUnit = None
     notes: Notes = None
 
 
 class MedicationDoseRead(MedicationDoseCreate):
     id: uuid.UUID
+    cat_id: uuid.UUID
 
     model_config = {"from_attributes": True}
 
@@ -45,13 +45,11 @@ def add_medication_dose(
     current_user: uuid.UUID = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    get_member_cat(body.cat_id, current_user, db)
-    # Needn't be assigned to the cat: another parent may have just removed it, and a dose that
-    # was given should still be recorded.
-    if body.medication not in MEDICATIONS:
-        raise HTTPException(status_code=400, detail="Unknown medication")
+    # Needn't be active: another parent may have just turned it off, and a dose that was given
+    # should still be recorded.
+    medication = get_member_medication(body.medication_id, current_user, db)
     # owner_id records who logged it; every manager of the cat can see and change it.
-    dose = MedicationDose(owner_id=current_user, **body.model_dump())
+    dose = MedicationDose(owner_id=current_user, cat_id=medication.cat_id, **body.model_dump())
     db.add(dose)
     db.commit()
     db.refresh(dose)
