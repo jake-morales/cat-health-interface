@@ -30,6 +30,8 @@ xcodebuild -project frontend-ios/CHI.xcodeproj -scheme CHI -destination 'platfor
 
 The app talks to `https://api.mychi.online` by default. To use another server (e.g. the home server or a dev backend), open **Server** on the login screen, choose **Dev** and enter its address, such as `http://192.168.1.20:8000`. Production and Dev each remember their own address, so you can switch between them without retyping. Plain http is allowed for local-network addresses only; the first connection asks for Local Network permission. In the simulator, `http://localhost:8000` reaches a backend running on this Mac.
 
+To reach a dev backend from your phone over Tailscale, see [Serve over Tailscale](../backend/README.md#serve-over-tailscale).
+
 ## Password autofill
 
 Password managers (iCloud Keychain, LastPass, etc.) suggest logins saved for `https://api.mychi.online`. This needs the Associated Domains entry in `CHI/CHI.entitlements` and the backend's `/.well-known/apple-app-site-association`. iOS gets that file through Apple's CDN when the app is installed, so deploy the backend first, then reinstall the app. Changes to the file can take up to a day or so to reach the CDN. The link belongs to the app, not the server address in use, so the same login is suggested when the app points at another server.

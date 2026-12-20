@@ -47,6 +47,29 @@
 
 The server listens at `http://127.0.0.1:8000`. Interactive docs: `http://127.0.0.1:8000/docs`.
 
+## Serve over Tailscale
+
+From the repo root:
+
+```bash
+docker compose up -d --build backend
+tailscale serve --bg 8000
+```
+
+The backend is now at `https://<machine>.<tailnet>.ts.net` (no port), reachable only from devices on your tailnet. `tailscale serve status` shows the exact address, and `<address>/health` should return `{"status":"ok"}`. In the iOS app, open **Server** on the login screen, choose **Dev** and enter the address.
+
+- **First time:** Docker Compose needs a `.env` file (see [Run in production](#run-in-production)), and the tailnet needs MagicDNS and HTTPS certificates turned on, on the [DNS page](https://login.tailscale.com/admin/dns) of the Tailscale admin console.
+- **After backend code changes:** run the first command again. `--build` rebuilds the image from the current code; without it the old image keeps running. The database starts too, because `backend` depends on it.
+- **Tailscale keeps serving** after a restart, so the second command is only needed once. `tailscale serve reset` stops it (and clears everything else this computer serves).
+- `fastapi dev` ([Run locally](#run-locally)) works in place of Docker, as long as it's on port 8000.
+- Don't use `tailscale funnel`: it would put the backend on the public internet.
+
+### Without Tailscale Serve
+
+Docker Compose publishes port 8000 on all of the computer's network interfaces, so `http://<machine>:8000` also works over the tailnet (and from the local network). `fastapi dev` listens on localhost only; add `--host 0.0.0.0` for the same effect.
+
+In the app, use the short machine name or the Tailscale IP address with `http://`. iOS blocks plain http to the full `.ts.net` name, even though it opens in Safari.
+
 ## Activate the virtual environment
 
 ```bash
