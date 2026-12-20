@@ -2,8 +2,20 @@ import Foundation
 import Observation
 import Security
 
+/// Which backend the app talks to. Each one remembers its own address.
+enum ServerEnvironment: String, CaseIterable {
+    case production, dev
+
+    var label: String {
+        switch self {
+        case .production: "Production"
+        case .dev: "Dev"
+        }
+    }
+}
+
 /// The signed-in user and the backend they talk to. The token lives in the Keychain; the server
-/// address and selected cat in UserDefaults.
+/// addresses and selected cat in UserDefaults.
 @MainActor
 @Observable
 final class Session {
@@ -12,17 +24,57 @@ final class Session {
     private(set) var token: String?
     private(set) var userId: String?
 
-    /// Base URL of the backend, e.g. "https://api.mychi.online" or "http://192.168.1.20:8000".
+    var environment: ServerEnvironment {
+        didSet { UserDefaults.standard.set(environment.rawValue, forKey: Keys.environment) }
+    }
+
+    private var productionServer: String {
+        didSet { UserDefaults.standard.set(productionServer, forKey: Keys.productionServer) }
+    }
+
+    private var devServer: String {
+        didSet { UserDefaults.standard.set(devServer, forKey: Keys.devServer) }
+    }
+
+    /// Base URL of the selected environment's backend, e.g. "https://api.mychi.online" or
+    /// "http://192.168.1.20:8000". Setting it leaves the other environment's address alone.
     var server: String {
-        didSet { UserDefaults.standard.set(server, forKey: Keys.server) }
+        get {
+            switch environment {
+            case .production: productionServer
+            case .dev: devServer
+            }
+        }
+        set {
+            switch environment {
+            case .production: productionServer = newValue
+            case .dev: devServer = newValue
+            }
+        }
     }
 
     var isLoggedIn: Bool { token != nil }
 
     init() {
-        server = UserDefaults.standard.string(forKey: Keys.server) ?? Self.defaultServer
+        Self.migrateSingleServer()
+        let defaults = UserDefaults.standard
+        environment = defaults.string(forKey: Keys.environment).flatMap(ServerEnvironment.init) ?? .production
+        productionServer = defaults.string(forKey: Keys.productionServer) ?? Self.defaultServer
+        devServer = defaults.string(forKey: Keys.devServer) ?? ""
         token = Keychain.read(Keys.token)
         userId = UserDefaults.standard.string(forKey: Keys.userId)
+    }
+
+    /// Older versions stored one address for everything. A custom one becomes the dev address and
+    /// stays selected, so the app keeps talking to the same server.
+    private static func migrateSingleServer() {
+        let defaults = UserDefaults.standard
+        guard let old = defaults.string(forKey: Keys.legacyServer) else { return }
+        if defaults.string(forKey: Keys.environment) == nil, old != defaultServer {
+            defaults.set(old, forKey: Keys.devServer)
+            defaults.set(ServerEnvironment.dev.rawValue, forKey: Keys.environment)
+        }
+        defaults.removeObject(forKey: Keys.legacyServer)
     }
 
     var serverURL: URL? {
@@ -54,7 +106,10 @@ final class Session {
     private enum Keys {
         static let token = "access_token"
         static let userId = "user_id"
-        static let server = "server_url"
+        static let environment = "server_environment"
+        static let productionServer = "server_url_production"
+        static let devServer = "server_url_dev"
+        static let legacyServer = "server_url"
     }
 }
 
