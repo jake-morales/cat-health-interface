@@ -61,18 +61,10 @@ struct LogPhotosSection: View {
                                 }
                         }
                         ForEach(pending) { photo in
-                            Group {
-                                if let preview = photo.preview {
-                                    Image(uiImage: preview).resizable().scaledToFill()
-                                } else {
-                                    Image(systemName: "photo").frame(maxWidth: .infinity, maxHeight: .infinity)
+                            PendingPhotoThumbnail(photo: photo)
+                                .overlay(alignment: .topTrailing) {
+                                    removeButton { pending.removeAll { $0.id == photo.id } }
                                 }
-                            }
-                            .frame(width: 72, height: 72)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(alignment: .topTrailing) {
-                                removeButton { pending.removeAll { $0.id == photo.id } }
-                            }
                         }
                     }
                     .padding(.vertical, 6)
@@ -126,8 +118,13 @@ struct LogPhotosSection: View {
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.white, .black.opacity(0.6))
                 .font(.title3)
+                .padding(.top, 9)
+                .padding(.trailing, 13)
+                .frame(width: 44, height: 44, alignment: .topTrailing)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(3)
+        // Reaches into the space around the thumbnail, so the middle still opens the photo.
+        .offset(x: 10, y: -6)
     }
 }
