@@ -113,7 +113,7 @@ struct CroppedImage: View {
 /// Square thumbnail of a stored photo; tapping opens it full screen.
 struct PhotoThumbnail: View {
     let photoId: String
-    var size: CGFloat = 72
+    var size: CGFloat = 88
     @State private var showFull = false
 
     var body: some View {
@@ -135,7 +135,7 @@ struct PhotoThumbnail: View {
 /// Square thumbnail of a photo that isn't uploaded yet; tapping opens it full screen.
 struct PendingPhotoThumbnail: View {
     let photo: PendingPhoto
-    var size: CGFloat = 72
+    var size: CGFloat = 88
     @State private var showFull = false
 
     var body: some View {
