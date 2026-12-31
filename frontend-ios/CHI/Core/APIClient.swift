@@ -28,7 +28,13 @@ final class APIClient {
     nonisolated static let maxNotesLength = 2000
     nonisolated static let maxPhotoBytes = 15 * 1024 * 1024
 
+    /// Tokens last 7 days; one with less than this left is renewed, so at most about once a day.
+    private static let renewWhenRemaining: TimeInterval = 6 * 24 * 60 * 60
+    /// Wait between renewal attempts, so a failing one isn't repeated on every request.
+    private static let renewRetryInterval: TimeInterval = 5 * 60
+
     @ObservationIgnored private let session: Session
+    @ObservationIgnored private var lastRenewAttempt: Date?
 
     init(session: Session) {
         self.session = session
@@ -58,6 +64,24 @@ final class APIClient {
             "register", method: "POST", body: body, contentType: "application/json",
             authenticated: false, fallback: "Could not create account"
         )
+    }
+
+    /// Swaps the token for a fresh one in the background once it's about a day old. Failures are
+    /// ignored: the current token still works, and a later request tries again.
+    private func renewTokenIfNeeded() {
+        guard let token = session.token, let expiry = session.tokenExpiry,
+              expiry.timeIntervalSinceNow < Self.renewWhenRemaining
+        else { return }
+        if let lastRenewAttempt, abs(lastRenewAttempt.timeIntervalSinceNow) < Self.renewRetryInterval { return }
+        lastRenewAttempt = Date()
+        Task {
+            guard let auth: AuthResponse = try? await send(
+                "token/renew", method: "POST", fallback: "Could not renew the session"
+            ) else { return }
+            // The user may have logged out, or into another account, in the meantime.
+            guard session.token == token else { return }
+            session.signIn(auth)
+        }
     }
 
     // MARK: Cats
@@ -400,6 +424,7 @@ final class APIClient {
         guard (200..<300).contains(http.statusCode) else {
             throw APIError.server(Self.detail(from: data) ?? fallback)
         }
+        if isAuthenticated { renewTokenIfNeeded() }
         return (data, http)
     }
 

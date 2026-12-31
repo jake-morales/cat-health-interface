@@ -55,6 +55,19 @@ final class Session {
 
     var isLoggedIn: Bool { token != nil }
 
+    /// When the token expires, read from its JWT payload (`exp`).
+    var tokenExpiry: Date? {
+        guard let parts = token?.split(separator: "."), parts.count == 3 else { return nil }
+        // JWTs use unpadded base64url, which Data(base64Encoded:) doesn't accept.
+        var payload = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let exp = claims["exp"] as? Double
+        else { return nil }
+        return Date(timeIntervalSince1970: exp)
+    }
+
     init() {
         Self.migrateSingleServer()
         let defaults = UserDefaults.standard
