@@ -14,7 +14,7 @@ from app.db.database import get_db
 from app.models.user import User
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+ACCESS_TOKEN_EXPIRE_DAYS = 7
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
@@ -37,7 +37,7 @@ def authenticate_user(email: str, password: str, db: Session) -> User | None:
 
 
 def create_access_token(subject: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(timezone.utc) + timedelta(days=ACCESS_TOKEN_EXPIRE_DAYS)
     payload = {"sub": subject, "exp": expire}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -99,3 +99,17 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         )
     token = create_access_token(subject=str(user.id))
     return {"access_token": token, "token_type": "bearer", "user_id": str(user.id)}
+
+
+@router.post("/token/renew")
+def renew_token(user_id: uuid.UUID = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Swap a still-valid token for a fresh one. The old token keeps working until it expires."""
+    # Tokens can be renewed forever, so make sure the account still exists.
+    if db.get(User, user_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token = create_access_token(subject=str(user_id))
+    return {"access_token": token, "token_type": "bearer", "user_id": str(user_id)}
