@@ -1,6 +1,7 @@
 """The medications each cat takes, typed in by its parents."""
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -21,6 +22,7 @@ class MedicationCreate(BaseModel):
     dosage: Dosage
     unit: DosageUnit = "mg"
     active: bool = True
+    once_on: date | None = None  # only given that day, instead of daily
 
 
 class MedicationUpdate(BaseModel):

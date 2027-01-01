@@ -79,7 +79,7 @@ struct Vomit: Decodable, Identifiable, Hashable {
     }
 }
 
-/// A medication a cat takes once a day, as its parents typed it in.
+/// A medication a cat takes once a day, or only on `onceOn`, as its parents typed it in.
 struct Medication: Decodable, Identifiable, Hashable {
     let id: String
     var catId: String
@@ -89,6 +89,11 @@ struct Medication: Decodable, Identifiable, Hashable {
     var unit: String
     /// False once the cat has stopped taking it; its doses are kept.
     var active: Bool
+    /// "YYYY-MM-DD" for a medication given only that day instead of daily, such as one given every few weeks.
+    var onceOn: String?
+
+    /// Whether it belongs in that day's checklist.
+    func takes(on day: String) -> Bool { onceOn.map { $0 == day } ?? active }
 
     /// e.g. "Prednisone 5 mg"
     var label: String { "\(name) \(dosageText)" }
@@ -98,6 +103,7 @@ struct Medication: Decodable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, name, dosage, unit, active
         case catId = "cat_id"
+        case onceOn = "once_on"
     }
 }
 

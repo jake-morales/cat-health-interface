@@ -249,13 +249,17 @@ final class APIClient {
         try await send("medications/?cat_id=\(catId)", fallback: "Could not load medications")
     }
 
-    func createMedication(catId: String, name: String, dosage: Double, unit: String, active: Bool) async throws -> Medication {
+    /// `onceOn` ("YYYY-MM-DD") makes it a medication given only that day; nil makes it daily.
+    func createMedication(
+        catId: String, name: String, dosage: Double, unit: String, active: Bool, onceOn: String?
+    ) async throws -> Medication {
         struct Body: Encodable {
             let cat_id: String; let name: String; let dosage: Double; let unit: String; let active: Bool
+            let once_on: String?
         }
         return try await send(
             "medications/", method: "POST",
-            json: Body(cat_id: catId, name: name, dosage: dosage, unit: unit, active: active),
+            json: Body(cat_id: catId, name: name, dosage: dosage, unit: unit, active: active, once_on: onceOn),
             fallback: "Failed to add medication"
         )
     }

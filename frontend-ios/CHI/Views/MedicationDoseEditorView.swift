@@ -15,7 +15,7 @@ struct MedicationDoseEditorView: View {
 
     /// The cat a new dose is for; starts as the selected cat.
     @State private var catId: String
-    /// The medications the cat in `catId` takes; nil until loaded. Only used for new doses.
+    /// The medications the cat in `catId` takes on the dose's day; nil until loaded. Only used for new doses.
     @State private var choices: [Medication]?
     @State private var medicationId: String?
     @State private var timestamp: Date
@@ -123,10 +123,11 @@ struct MedicationDoseEditorView: View {
         medicationId = nil
         error = nil
         do {
-            let active = try await api.medications(catId: cat).filter(\.active)
+            let day = DateCoding.formatDay(timestamp)
+            let taken = try await api.medications(catId: cat).filter { $0.takes(on: day) }
             guard cat == catId else { return }
-            choices = active
-            medicationId = (active.first { $0.id == preferredId } ?? active.first)?.id
+            choices = taken
+            medicationId = (taken.first { $0.id == preferredId } ?? taken.first)?.id
         } catch {
             guard !Task.isCancelled, cat == catId else { return }
             self.error = error.localizedDescription

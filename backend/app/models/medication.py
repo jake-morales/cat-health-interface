@@ -1,14 +1,14 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, String
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.db.database import Base
 
 
 class Medication(Base):
-    """A medication a cat takes once a day, as its parents typed it in.
+    """A medication a cat takes once a day, or only on `once_on`, as its parents typed it in.
 
     When the cat stops taking it, `active` is turned off and its doses stay. Deleting the row
     deletes its doses too.
@@ -23,4 +23,7 @@ class Medication(Base):
     dosage = Column(Float, nullable=False)  # the usual amount per dose, in `unit`
     unit = Column(String, nullable=False)
     active = Column(Boolean, nullable=False, default=True)
+    # Set for a medication given only on this day (where the parent is, not UTC) instead of daily,
+    # such as one given every few weeks. It can't be changed later.
+    once_on = Column(Date, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

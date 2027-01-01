@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Sheet for adding a medication a cat takes, or changing, stopping or deleting one.
+/// Sheet for adding a medication a cat takes daily or only today, or changing, stopping or deleting one.
 struct MedicationEditorView: View {
     let catId: String
     let medication: Medication?
@@ -13,6 +13,8 @@ struct MedicationEditorView: View {
     @State private var name: String
     @State private var dosage: String
     @State private var active: Bool
+    /// For a new medication: given only today instead of daily.
+    @State private var todayOnly = false
     @State private var saving = false
     @State private var error: String?
     @State private var confirmDelete = false
@@ -57,11 +59,21 @@ struct MedicationEditorView: View {
                     }
                 }
 
-                if medication != nil {
+                if let medication, let day = medication.onceOn {
+                    Section {
+                        LabeledContent("Given only on", value: DateCoding.parseDay(day)?.formatted(date: .long, time: .omitted) ?? day)
+                    }
+                } else if medication != nil {
                     Section {
                         Toggle("Taken daily", isOn: $active)
                     } footer: {
                         Text("Turn off when your cat stops taking it. The doses already logged are kept.")
+                    }
+                } else {
+                    Section {
+                        Toggle("Today only", isOn: $todayOnly)
+                    } footer: {
+                        Text("For a medication that isn\u{2019}t daily, such as one given every 2 weeks. It\u{2019}s added to today\u{2019}s checklist only.")
                     }
                 }
 
@@ -94,7 +106,11 @@ struct MedicationEditorView: View {
             .confirmationDialog("Delete this medication?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await deleteMedication() } }
             } message: {
-                Text("Every dose logged for it is deleted too. To keep them, turn off \u{201C}Taken daily\u{201D} instead.")
+                if medication?.onceOn != nil {
+                    Text("Any dose logged for it is deleted too.")
+                } else {
+                    Text("Every dose logged for it is deleted too. To keep them, turn off \u{201C}Taken daily\u{201D} instead.")
+                }
             }
         }
     }
@@ -111,7 +127,8 @@ struct MedicationEditorView: View {
                 )
             } else {
                 try await api.createMedication(
-                    catId: catId, name: trimmedName, dosage: amount, unit: unit, active: active
+                    catId: catId, name: trimmedName, dosage: amount, unit: unit, active: active,
+                    onceOn: todayOnly ? DateCoding.formatDay(.now) : nil
                 )
             }
             onSave(saved)
