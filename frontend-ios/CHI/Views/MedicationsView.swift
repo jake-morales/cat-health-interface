@@ -75,8 +75,6 @@ struct MedicationsView: View {
                         }
                     case .newMedication(let catId):
                         MedicationEditorView(catId: catId, medication: nil) { saved in
-                            // Show the checklist it was added to.
-                            if let day = saved.onceOn { selectedDay = day }
                             upsert(saved)
                         } onDelete: { _ in }
                     case .medication(let medication):
@@ -173,7 +171,7 @@ struct MedicationsView: View {
         let given = doses.filter { DateCoding.formatDay($0.timestamp) == selectedDay }.reversed()
         let known = medications.flatMap { medication -> [ChecklistItem] in
             let its = given.filter { $0.medicationId == medication.id }
-            if its.isEmpty { return medication.takes(on: selectedDay) ? [.open(medication)] : [] }
+            if its.isEmpty { return medication.isDue(on: selectedDay) ? [.open(medication)] : [] }
             return its.map { .given($0, medication) }
         }
         // Another parent may have added a medication while this was loading.
@@ -223,19 +221,17 @@ struct MedicationsView: View {
         }
     }
 
-    /// The cat's medications, to add to or edit. Ones given only on a past day are left out: their doses are still
-    /// in the checklist of that day.
+    /// The cat's medications, to add to or edit.
     private var medicationsSection: some View {
-        let listed = medications.filter { $0.onceOn.map { $0 >= today } ?? true }
-        return Section {
-            ForEach(listed) { medication in
+        Section {
+            ForEach(medications) { medication in
                 Button {
                     editing = .medication(medication)
                 } label: {
                     HStack {
                         Text(medication.label)
                         Spacer()
-                        Text(schedule(medication)).foregroundStyle(.secondary)
+                        Text(medication.active ? medication.scheduleText : "Stopped").foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -249,17 +245,11 @@ struct MedicationsView: View {
         } header: {
             Text("\(catStore.selectedCat?.name ?? "This cat")'s medications")
         } footer: {
-            if !listed.isEmpty { Text("Tap a medication to change or stop it.") }
+            if !medications.isEmpty { Text("Tap a medication to change or stop it.") }
         }
     }
 
-    private func schedule(_ medication: Medication) -> String {
-        guard let day = medication.onceOn else { return medication.active ? "Daily" : "Stopped" }
-        if day == today { return "Today only" }
-        return DateCoding.parseDay(day)?.formatted(date: .abbreviated, time: .omitted) ?? day
-    }
-
-    private var takesAny: Bool { medications.contains { $0.takes(on: today) } }
+    private var takesAny: Bool { medications.contains(where: \.active) }
 
     private func time(_ dose: MedicationDose) -> String {
         dose.timestamp.formatted(date: .omitted, time: .shortened)

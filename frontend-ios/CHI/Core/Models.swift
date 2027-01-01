@@ -79,7 +79,7 @@ struct Vomit: Decodable, Identifiable, Hashable {
     }
 }
 
-/// A medication a cat takes once a day, or only on `onceOn`, as its parents typed it in.
+/// A medication a cat takes daily or every few days, as its parents typed it in.
 struct Medication: Decodable, Identifiable, Hashable {
     let id: String
     var catId: String
@@ -89,11 +89,30 @@ struct Medication: Decodable, Identifiable, Hashable {
     var unit: String
     /// False once the cat has stopped taking it; its doses are kept.
     var active: Bool
-    /// "YYYY-MM-DD" for a medication given only that day instead of daily, such as one given every few weeks.
-    var onceOn: String?
+    /// How many days apart doses are due: 1 is daily, 14 every 2 weeks.
+    var everyDays: Int
+    /// "YYYY-MM-DD", the first day it's due; nil when daily. A late dose doesn't move the schedule.
+    var startsOn: String?
 
-    /// Whether it belongs in that day's checklist.
-    func takes(on day: String) -> Bool { onceOn.map { $0 == day } ?? active }
+    /// Whether a dose is due on that day ("YYYY-MM-DD"), where the viewer is.
+    func isDue(on day: String) -> Bool {
+        guard active else { return false }
+        guard everyDays > 1 else { return true }
+        guard let startsOn, let start = DateCoding.parseDay(startsOn), let date = DateCoding.parseDay(day),
+              let days = Calendar.current.dateComponents([.day], from: start, to: date).day
+        else { return false }
+        return days >= 0 && days % everyDays == 0
+    }
+
+    /// e.g. "Daily", "Every 2 weeks", "Every 3 days"
+    var scheduleText: String {
+        switch everyDays {
+        case 1: "Daily"
+        case 7: "Weekly"
+        case let days where days % 7 == 0: "Every \(days / 7) weeks"
+        case let days: "Every \(days) days"
+        }
+    }
 
     /// e.g. "Prednisone 5 mg"
     var label: String { "\(name) \(dosageText)" }
@@ -103,7 +122,8 @@ struct Medication: Decodable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, name, dosage, unit, active
         case catId = "cat_id"
-        case onceOn = "once_on"
+        case everyDays = "every_days"
+        case startsOn = "starts_on"
     }
 }
 

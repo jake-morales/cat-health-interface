@@ -43,7 +43,8 @@ _SCHEMA_UPDATES = [
     "DROP INDEX IF EXISTS uq_photos_cat_profile",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_photos_profile_per_cat ON photos (cat_id)"
     " WHERE poop_id IS NULL AND vomit_id IS NULL",
-    "ALTER TABLE medications ADD COLUMN IF NOT EXISTS once_on DATE",
+    "ALTER TABLE medications ADD COLUMN IF NOT EXISTS every_days INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE medications ADD COLUMN IF NOT EXISTS starts_on DATE",
 ]
 with engine.begin() as conn:
     conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _CREATE_TABLES_LOCK_ID})

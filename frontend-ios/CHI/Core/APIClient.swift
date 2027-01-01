@@ -249,27 +249,37 @@ final class APIClient {
         try await send("medications/?cat_id=\(catId)", fallback: "Could not load medications")
     }
 
-    /// `onceOn` ("YYYY-MM-DD") makes it a medication given only that day; nil makes it daily.
+    /// Due every `everyDays` days from `startsOn` ("YYYY-MM-DD"), which may be nil when daily.
     func createMedication(
-        catId: String, name: String, dosage: Double, unit: String, active: Bool, onceOn: String?
+        catId: String, name: String, dosage: Double, unit: String, active: Bool, everyDays: Int, startsOn: String?
     ) async throws -> Medication {
         struct Body: Encodable {
             let cat_id: String; let name: String; let dosage: Double; let unit: String; let active: Bool
-            let once_on: String?
+            let every_days: Int; let starts_on: String?
         }
         return try await send(
             "medications/", method: "POST",
-            json: Body(cat_id: catId, name: name, dosage: dosage, unit: unit, active: active, once_on: onceOn),
+            json: Body(
+                cat_id: catId, name: name, dosage: dosage, unit: unit, active: active,
+                every_days: everyDays, starts_on: startsOn
+            ),
             fallback: "Failed to add medication"
         )
     }
 
     /// Doses already logged keep the amount they were logged with.
-    func updateMedication(id: String, name: String, dosage: Double, unit: String, active: Bool) async throws -> Medication {
-        struct Body: Encodable { let name: String; let dosage: Double; let unit: String; let active: Bool }
+    func updateMedication(
+        id: String, name: String, dosage: Double, unit: String, active: Bool, everyDays: Int, startsOn: String?
+    ) async throws -> Medication {
+        struct Body: Encodable {
+            let name: String; let dosage: Double; let unit: String; let active: Bool
+            let every_days: Int; let starts_on: String?
+        }
         return try await send(
             "medications/\(id)", method: "PATCH",
-            json: Body(name: name, dosage: dosage, unit: unit, active: active),
+            json: Body(
+                name: name, dosage: dosage, unit: unit, active: active, every_days: everyDays, starts_on: startsOn
+            ),
             fallback: "Failed to save"
         )
     }

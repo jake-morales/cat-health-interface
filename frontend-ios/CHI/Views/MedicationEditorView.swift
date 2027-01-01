@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Sheet for adding a medication a cat takes daily or only today, or changing, stopping or deleting one.
+/// Sheet for adding a medication a cat takes daily or every few days or weeks, or changing, stopping or deleting one.
 struct MedicationEditorView: View {
     let catId: String
     let medication: Medication?
@@ -13,13 +13,23 @@ struct MedicationEditorView: View {
     @State private var name: String
     @State private var dosage: String
     @State private var active: Bool
-    /// For a new medication: given only today instead of daily.
-    @State private var todayOnly = false
+    @State private var repeats: Repeats
+    /// Days or weeks apart, depending on `repeats`; unused when daily.
+    @State private var interval: Int
+    /// The first day it's due, when not daily.
+    @State private var startsOn: Date
     @State private var saving = false
     @State private var error: String?
     @State private var confirmDelete = false
 
     private static let maxNameLength = 100
+
+    private enum Repeats: String, CaseIterable {
+        case daily = "Daily", days = "Every few days", weeks = "Every few weeks"
+
+        /// The server takes up to 365 days.
+        var range: ClosedRange<Int> { self == .weeks ? 1...52 : 2...365 }
+    }
 
     init(
         catId: String, medication: Medication?,
@@ -32,10 +42,34 @@ struct MedicationEditorView: View {
         _name = State(initialValue: medication?.name ?? "")
         _dosage = State(initialValue: medication.map { Dosage.number($0.dosage) } ?? "")
         _active = State(initialValue: medication?.active ?? true)
+        let everyDays = medication?.everyDays ?? 1
+        let repeats: Repeats = everyDays == 1 ? .daily : everyDays % 7 == 0 ? .weeks : .days
+        _repeats = State(initialValue: repeats)
+        _interval = State(initialValue: repeats == .weeks ? everyDays / 7 : repeats == .days ? everyDays : 2)
+        _startsOn = State(initialValue: medication?.startsOn.flatMap(DateCoding.parseDay) ?? .now)
     }
 
     private var unit: String { medication?.unit ?? Dosage.unit }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var everyDays: Int {
+        switch repeats {
+        case .daily: 1
+        case .days: interval
+        case .weeks: interval * 7
+        }
+    }
+
+    /// The first day on or after today that a dose is due.
+    private var nextDue: Date {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: startsOn)
+        let today = calendar.startOfDay(for: .now)
+        let days = calendar.dateComponents([.day], from: start, to: today).day ?? 0
+        guard days > 0 else { return start }
+        let periods = (days + everyDays - 1) / everyDays
+        return calendar.date(byAdding: .day, value: periods * everyDays, to: start) ?? today
+    }
 
     var body: some View {
         NavigationStack {
@@ -59,21 +93,35 @@ struct MedicationEditorView: View {
                     }
                 }
 
-                if let medication, let day = medication.onceOn {
-                    Section {
-                        LabeledContent("Given only on", value: DateCoding.parseDay(day)?.formatted(date: .long, time: .omitted) ?? day)
+                Section {
+                    Picker("Repeats", selection: $repeats) {
+                        ForEach(Repeats.allCases, id: \.self) { Text($0.rawValue) }
                     }
-                } else if medication != nil {
+                    if repeats != .daily {
+                        Stepper(value: $interval, in: repeats.range) {
+                            Text(repeats == .weeks
+                                 ? "Every \(interval) week\(interval == 1 ? "" : "s")"
+                                 : "Every \(interval) days")
+                        }
+                        DatePicker("Starting", selection: $startsOn, displayedComponents: .date)
+                    }
+                } header: {
+                    Text("Schedule")
+                } footer: {
+                    if repeats != .daily {
+                        let next = nextDue.formatted(date: .long, time: .omitted)
+                        Text("In the checklist only on the days it\u{2019}s due, next on \(next). A dose given late doesn\u{2019}t move the schedule.")
+                    }
+                }
+                .onChange(of: repeats) { _, repeats in
+                    if !repeats.range.contains(interval) { interval = 2 }
+                }
+
+                if medication != nil {
                     Section {
-                        Toggle("Taken daily", isOn: $active)
+                        Toggle("Still taking", isOn: $active)
                     } footer: {
                         Text("Turn off when your cat stops taking it. The doses already logged are kept.")
-                    }
-                } else {
-                    Section {
-                        Toggle("Today only", isOn: $todayOnly)
-                    } footer: {
-                        Text("For a medication that isn\u{2019}t daily, such as one given every 2 weeks. It\u{2019}s added to today\u{2019}s checklist only.")
                     }
                 }
 
@@ -106,11 +154,7 @@ struct MedicationEditorView: View {
             .confirmationDialog("Delete this medication?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await deleteMedication() } }
             } message: {
-                if medication?.onceOn != nil {
-                    Text("Any dose logged for it is deleted too.")
-                } else {
-                    Text("Every dose logged for it is deleted too. To keep them, turn off \u{201C}Taken daily\u{201D} instead.")
-                }
+                Text("Every dose logged for it is deleted too. To keep them, turn off \u{201C}Still taking\u{201D} instead.")
             }
         }
     }
@@ -123,12 +167,13 @@ struct MedicationEditorView: View {
         do {
             let saved = if let medication {
                 try await api.updateMedication(
-                    id: medication.id, name: trimmedName, dosage: amount, unit: unit, active: active
+                    id: medication.id, name: trimmedName, dosage: amount, unit: unit, active: active,
+                    everyDays: everyDays, startsOn: startDay
                 )
             } else {
                 try await api.createMedication(
                     catId: catId, name: trimmedName, dosage: amount, unit: unit, active: active,
-                    onceOn: todayOnly ? DateCoding.formatDay(.now) : nil
+                    everyDays: everyDays, startsOn: startDay
                 )
             }
             onSave(saved)
@@ -137,6 +182,8 @@ struct MedicationEditorView: View {
             self.error = error.localizedDescription
         }
     }
+
+    private var startDay: String? { repeats == .daily ? nil : DateCoding.formatDay(startsOn) }
 
     private func deleteMedication() async {
         guard let medication else { return }
